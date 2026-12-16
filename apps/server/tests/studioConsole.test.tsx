@@ -334,9 +334,13 @@ describe("Studio Console end-to-end safety", () => {
       );
     });
 
-    // Both resizable workspace splitters exist
+    // Both resizable workspace splitters exist & Editor Preview + Overlay Master + data-broadcast-motion are present
     const splitters = host.querySelectorAll('[role="separator"]');
     expect(splitters.length).toBe(2);
+    expect(host.querySelector(".sc-resizable-list")).not.toBeNull();
+    expect(host.textContent).toContain("Editor Preview");
+    expect(host.textContent).toContain("Overlay Master");
+    expect(host.querySelectorAll("[data-broadcast-motion]").length).toBe(2);
 
     // Focus a button (simulating white focus ring) and press ArrowRight on Highlight -> moves to HL 2 without calling /api/live/take
     const someBtn = findButton("Headline");

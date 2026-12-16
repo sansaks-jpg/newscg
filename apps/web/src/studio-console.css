@@ -222,6 +222,14 @@
   border-color: var(--sc-pgm);
 }
 
+/* Resizable left story list column on desktop */
+@media (min-width: 1024px) {
+  .sc-resizable-list {
+    width: var(--sc-list-w, 270px);
+    flex: 0 0 var(--sc-list-w, 270px);
+  }
+}
+
 /* Subtle custom scrollbars inside Studio */
 .sc-root *::-webkit-scrollbar,
 .sc-lobby *::-webkit-scrollbar {

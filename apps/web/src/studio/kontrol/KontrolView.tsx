@@ -288,24 +288,19 @@ export function KontrolView({
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 lg:gap-0 lg:overflow-hidden">
           {/* Resizable Left List Column */}
           <div
-            className="w-full lg:shrink-0 min-h-[200px] lg:min-h-0 flex flex-col"
-            style={{ width: undefined }}
+            className="sc-resizable-list w-full min-h-[200px] lg:min-h-0 flex flex-col"
+            style={{ ["--sc-list-w" as string]: `${listWidth}px` }}
           >
-            <div
-              className="w-full h-full flex flex-col lg:w-[var(--sc-list-w)]"
-              style={{ ["--sc-list-w" as string]: `${listWidth}px` }}
-            >
-              <StoryCueList
-                items={rundown.items}
-                activeStoryId={k.activeStory?.id ?? null}
-                selectedGraphicId={k.selectedGraphicId}
-                presetMode={k.presetMode}
-                onAirGraphicId={live.onAirGraphicId}
-                onSelectStory={k.selectStory}
-                onSelectCue={k.selectCue}
-                onOpenRundown={onOpenRundownTab}
-              />
-            </div>
+            <StoryCueList
+              items={rundown.items}
+              activeStoryId={k.activeStory?.id ?? null}
+              selectedGraphicId={k.selectedGraphicId}
+              presetMode={k.presetMode}
+              onAirGraphicId={live.onAirGraphicId}
+              onSelectStory={k.selectStory}
+              onSelectCue={k.selectCue}
+              onOpenRundown={onOpenRundownTab}
+            />
           </div>
 
           {/* VERTICAL DRAG SPLITTER (Daftar Berita <-> Editor Preview) */}

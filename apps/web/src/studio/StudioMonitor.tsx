@@ -76,6 +76,7 @@ export function StudioMonitor({
 
       <div ref={containerRef} className="relative w-full aspect-video bg-[#090b10] overflow-hidden">
         <div
+          data-broadcast-motion
           style={{
             width: 1920,
             height: 1080,
