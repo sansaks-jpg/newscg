@@ -175,7 +175,7 @@ This document is accessible to external AI agents via HTTP:
 External AI agents can create a new broadcast rundown using HTTP `POST /api/rundowns` with a UTF-8 JSON payload:
 
 ```bash
-curl -X POST https://freemusic.duckdns.org/api/rundowns \
+curl -X POST https://newscg.workers.dev/api/rundowns \
   -H "Content-Type: application/json; charset=utf-8" \
   -d '{
     "programName": "BCC NEWS UTAMA",
@@ -247,7 +247,7 @@ curl -X POST https://freemusic.duckdns.org/api/rundowns \
 2. **Program Isolation (ON AIR)**: Agents modifying or creating rundowns only change database drafts. This content **NEVER** automatically airs to the broadcast screen (Program) without explicit TAKE/UPDATE action from the broadcast operator.
 3. **BCC Template & Ticker**: In the BCC News template (`broadcastTemplate === "bcc"`), the ticker runs globally (`master.tickerText`). Agents or broadcast control can update the BCC global ticker directly via `PATCH /api/live/master`:
    ```bash
-   curl -X PATCH https://freemusic.duckdns.org/api/live/master \
+   curl -X PATCH https://newscg.workers.dev/api/live/master \
      -H "Content-Type: application/json; charset=utf-8" \
      -d '\''{"broadcastTemplate": "bcc", "tickerText": "BREAKING NEWS BCC • LIVE BROADCAST FROM MAIN STUDIO", "tickerSpeed": 85}'\''
    ```

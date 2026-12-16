@@ -5,10 +5,12 @@
   "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "concurrently -n SERVER,WEB -c blue,cyan \"npm run dev -w @newscg/server\" \"npm run dev -w @newscg/web\"",
+    "dev:cloudflare": "npm run build -w @newscg/shared && npm run build -w @newscg/web && npm run dev -w @newscg/worker",
+    "deploy:cloudflare": "npm run build -w @newscg/shared && npm run build -w @newscg/web && npm run deploy -w @newscg/worker",
     "build": "npm run build -w @newscg/shared && npm run build -w @newscg/server && npm run build -w @newscg/web",
     "start": "npm run start -w @newscg/server",
     "test": "npm run test -w @newscg/server",
-    "typecheck": "npm run typecheck -w @newscg/shared && npm run typecheck -w @newscg/server && npm run typecheck -w @newscg/web"
+    "typecheck": "npm run typecheck -w @newscg/shared && npm run typecheck -w @newscg/server && npm run typecheck -w @newscg/web && npm run typecheck -w @newscg/worker"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

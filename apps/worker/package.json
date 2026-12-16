@@ -1,0 +1,20 @@
+{
+  "name": "@newscg/worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "types": "wrangler types",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@newscg/shared": "*",
+    "saxes": "^6.0.0",
+    "zod": "^4.1.11"
+  },
+  "devDependencies": {
+    "wrangler": "^4.114.0"
+  }
+}

@@ -22,7 +22,7 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     port: 5173,
-    allowedHosts: ["freemusic.duckdns.org", "insightradio.duckdns.org", "localhost", "127.0.0.1", ".duckdns.org"],
+    allowedHosts: ["localhost", "127.0.0.1"],
     hmr: process.env.VITE_HMR_CLIENT_PORT
       ? { clientPort: Number(process.env.VITE_HMR_CLIENT_PORT) }
       : undefined,
