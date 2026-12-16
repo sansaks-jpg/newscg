@@ -31,8 +31,17 @@ import type {
 import { bccMasterOverlayPatchSchema, broadcastLogoUploadSpec, defaultHeadlineDefaults, defaultMasterOverlayState, getGraphicFieldLimit, headlineDefaultsSchema, masterOverlayPatchSchema, masterControlPatch, selectBroadcastColorTheme, selectBroadcastTemplate, usesGlobalTickerTemplate } from "@newscg/shared";
 import { api, mutate, setActiveSessionId } from "./api";
 import { subscribeLiveStream } from "./liveStream";
-import { SessionsLobby } from "./SessionsLobby";
-import { StudioConsole } from "./StudioConsole";
+import { SessionsLobby } from "./studio/lobby/SessionsLobby";
+import { StudioConsole } from "./studio/StudioConsole";
+import {
+  buildOutputUrl,
+  isOutputPath,
+  parseStudioRoute,
+  syncStudioUrl,
+  type SettingsSection,
+  type StudioRoute,
+  type StudioTab
+} from "./studio/routing";
 import {
   loadCanvasBackdrop,
   loadEnlargedPadMode,
@@ -118,11 +127,7 @@ export default function App() {
   if (window.location.pathname === "/templates/bcc") return <BccPreview />;
   if (window.location.pathname === "/templates/radar-berita") return <RadarBeritaPreview />;
   if (["/templates/cnn", "/templates/studio"].includes(window.location.pathname)) return <TemplatePreview />;
-  const isOverlayRoute =
-    window.location.pathname === "/output" ||
-    window.location.pathname === "/overlay" ||
-    window.location.search.includes("overlay=1");
-  if (isOverlayRoute) {
+  if (isOutputPath()) {
     return <OverlayWindow />;
   }
 
@@ -130,11 +135,28 @@ export default function App() {
   const [uiMode, setUiMode] = useState<UiMode>(() => loadUiMode());
   const [canvasBackdrop, setCanvasBackdrop] = useState<CanvasBackdrop>(() => loadCanvasBackdrop());
   const [enlargedPadMode, setEnlargedPadMode] = useState<EnlargedPadMode>(() => loadEnlargedPadMode());
-  const [studioSessionId, setStudioSessionId] = useState<string | null>(() => {
-    const param = new URLSearchParams(window.location.search).get("session")?.trim();
-    return param || null;
-  });
-  const [studioInitialTab, setStudioInitialTab] = useState<"kontrol" | "rundown" | "settings">("kontrol");
+  const [studioRoute, setStudioRoute] = useState<StudioRoute>(() => parseStudioRoute());
+  const [initialLoaded, setInitialLoaded] = useState(false);
+
+  const navigateStudio = useCallback(
+    (next: StudioRoute, mode: "push" | "replace" = "push") => {
+      setStudioRoute(next);
+      syncStudioUrl(next, mode);
+    },
+    []
+  );
+
+  // Sync URL on browser Back/Forward and normalize legacy ?session=... URLs on mount
+  useEffect(() => {
+    if (uiMode !== "studio") return;
+    const initial = parseStudioRoute();
+    syncStudioUrl(initial, "replace");
+    const onPopState = () => setStudioRoute(parseStudioRoute());
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [uiMode]);
+
+  const studioSessionId = studioRoute.kind === "session" ? studioRoute.sessionId : null;
   const [rundowns, setRundowns] = useState<Rundown[]>([]);
   const [activeId, setActiveId] = useState(() => localStorage.getItem("newscg-active-rundown") || "");
   useEffect(() => { if (activeId) localStorage.setItem("newscg-active-rundown", activeId); }, [activeId]);
@@ -204,6 +226,7 @@ export default function App() {
 
     if (m && masterSequence === masterWriteSequence.current) setMaster(m);
     setActiveId((id) => r.some((item) => item.id === id) ? id : r[0]?.id || "");
+    setInitialLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -308,8 +331,7 @@ export default function App() {
   }, [updateMasterCallback, reload]);
 
   async function copyOutputUrl(sessionId?: string | null) {
-    const query = sessionId && sessionId !== "default" ? `?session=${encodeURIComponent(sessionId)}` : "";
-    const url = `${window.location.origin}/output${query}`;
+    const url = buildOutputUrl(sessionId);
     const ok = await copyToClipboard(url);
     if (ok) {
       setToast(`Output URL disalin: ${url}`);
@@ -320,90 +342,97 @@ export default function App() {
 
   // NEW STUDIO CONSOLE UI (Default in browsers; user can switch to Classic UI anytime in Settings)
   if (uiMode === "studio") {
-    const selectedRundown = studioSessionId ? rundowns.find((r) => r.id === studioSessionId) : null;
-    if (!studioSessionId || !selectedRundown) {
-      return (
-        <>
-          <SessionsLobby
-            rundowns={rundowns}
-            onOpenSession={(id) => {
-              setStudioInitialTab("kontrol");
-              setStudioSessionId(id);
-              setActiveId(id);
-            }}
-            onOpenSettings={() => {
-              const target = rundowns[0]?.id || active.id;
-              setStudioInitialTab("settings");
-              setStudioSessionId(target);
-              setActiveId(target);
-            }}
-            onRefresh={reload}
-            onCopyOutputUrl={(id) => copyOutputUrl(id)}
-            onToast={setToast}
-          />
-          {toast && (
-            <div className="toast" role="status">
-              <span>{toast}</span>
-              <button onClick={() => setToast("")}>
-                <X size={14} />
-              </button>
+    if (studioRoute.kind === "session") {
+      const selectedRundown = rundowns.find((r) => r.id === studioRoute.sessionId);
+
+      // Preserve exact URL while initial data loads on page refresh (never flash Lobby!)
+      if (!selectedRundown && !initialLoaded) {
+        return (
+          <div className="sc-root items-center justify-center">
+            <div className="text-[13px] text-[#8b95a5] sc-mono">
+              Memuat sesi siaran...
             </div>
-          )}
-        </>
-      );
+          </div>
+        );
+      }
+
+      if (selectedRundown) {
+        return (
+          <>
+            <StudioConsole
+              rundown={selectedRundown}
+              live={live}
+              master={master}
+              activeTab={studioRoute.tab}
+              settingsSection={studioRoute.section ?? "template"}
+              activeStoryId={studioRoute.storyId ?? null}
+              canvasBackdrop={canvasBackdrop}
+              uiMode={uiMode}
+              enlargedPadMode={enlargedPadMode}
+              onSelectTab={(tab: StudioTab) =>
+                navigateStudio({
+                  kind: "session",
+                  sessionId: selectedRundown.id,
+                  tab,
+                  storyId: studioRoute.storyId ?? null
+                })
+              }
+              onSelectSettingsSection={(section: SettingsSection) =>
+                navigateStudio(
+                  {
+                    kind: "session",
+                    sessionId: selectedRundown.id,
+                    tab: "settings",
+                    section
+                  },
+                  "replace"
+                )
+              }
+              onStoryChange={(storyId) =>
+                navigateStudio(
+                  {
+                    kind: "session",
+                    sessionId: selectedRundown.id,
+                    tab: studioRoute.tab,
+                    section: studioRoute.section,
+                    storyId
+                  },
+                  "replace"
+                )
+              }
+              onChangeCanvasBackdrop={handleChangeCanvasBackdrop}
+              onChangeUiMode={handleChangeUiMode}
+              onChangeEnlargedPadMode={handleChangeEnlargedPadMode}
+              onBackToSessions={() => navigateStudio({ kind: "lobby" })}
+              onUpdateMaster={updateMaster}
+              onRefresh={reload}
+              onLiveChange={setLive}
+              onCopyOutputUrl={(id) => copyOutputUrl(id)}
+              onToast={setToast}
+            />
+            {toast && (
+              <div className="toast" role="status">
+                <span>{toast}</span>
+                <button onClick={() => setToast("")}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+          </>
+        );
+      }
     }
 
     return (
       <>
-        <StudioConsole
-          key={`${selectedRundown.id}-${studioInitialTab}`}
-          rundown={selectedRundown}
-          live={live}
-          master={master}
-          canvasBackdrop={canvasBackdrop}
-          enlargedPadMode={enlargedPadMode}
-          onChangeEnlargedPadMode={handleChangeEnlargedPadMode}
-          onBackToSessions={() => {
-            setStudioSessionId(null);
-            setStudioInitialTab("kontrol");
+        <SessionsLobby
+          rundowns={rundowns}
+          onOpenSession={(id) => {
+            setActiveId(id);
+            navigateStudio({ kind: "session", sessionId: id, tab: "kontrol" });
           }}
-          onUpdateMaster={updateMaster}
           onRefresh={reload}
-          onLiveChange={setLive}
-          onCopyOutputUrl={(id) => copyOutputUrl(id)}
           onToast={setToast}
-          initialTab={studioInitialTab}
-          renderRundownTab={() => (
-            <Preparation
-              rundown={selectedRundown}
-              rundowns={rundowns}
-              onRundown={(id) => {
-                setStudioSessionId(id);
-                setActiveId(id);
-              }}
-              reload={reload}
-              toast={setToast}
-              master={master}
-              live={live}
-              onSetup={() => setShowSetupModal(true)}
-            />
-          )}
-          renderSettingsTab={() =>
-            settings ? (
-              <SettingsView
-                value={settings}
-                master={master}
-                live={live}
-                onUpdateMaster={updateMaster}
-                onSaved={reload}
-                toast={setToast}
-                uiMode={uiMode}
-                onChangeUiMode={handleChangeUiMode}
-                canvasBackdrop={canvasBackdrop}
-                onChangeCanvasBackdrop={handleChangeCanvasBackdrop}
-              />
-            ) : null
-          }
         />
         {toast && (
           <div className="toast" role="status">

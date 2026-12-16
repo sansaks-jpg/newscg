@@ -1,18 +1,60 @@
 /* ==========================================================================
-   NewsCG vMix-Style Broadcast Console — Clean Matte Hardware UI
+   NewsCG Broadcast Studio Console — Clean Matte Control Room UI
+   Unified design system across Lobby, Kontrol, Rundown, and Pengaturan
    ========================================================================== */
+
+:root {
+  --sc-bg: #0e1117;
+  --sc-surface: #151922;
+  --sc-surface-2: #1b202b;
+  --sc-input-bg: #0b0e14;
+  --sc-border: #252b37;
+  --sc-border-strong: #323a4a;
+  --sc-text: #e6eaf0;
+  --sc-text-muted: #8b95a5;
+  --sc-text-dim: #606a7a;
+  --sc-accent: #2563eb;
+  --sc-accent-hover: #1d4ed8;
+  --sc-pvw: #16a34a;
+  --sc-pgm: #dc2626;
+  --sc-warn: #d97706;
+}
 
 .sc-root {
   min-height: 100vh;
   height: 100vh;
-  background: #121418;
-  color: #e4e7ec;
+  background: var(--sc-bg);
+  color: var(--sc-text);
   display: flex;
   flex-direction: column;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 13px;
   line-height: 1.4;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sc-lobby {
+  min-height: 100vh;
+  background: var(--sc-bg);
+  color: var(--sc-text);
+  display: flex;
+  flex-direction: column;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sc-root button,
+.sc-lobby button {
+  cursor: pointer;
+}
+
+.sc-root button:disabled,
+.sc-lobby button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .sc-mono {
@@ -22,19 +64,74 @@
 
 /* Header */
 .sc-header {
-  height: 44px;
+  height: 46px;
   flex-shrink: 0;
-  background: #191c22;
-  border-bottom: 2px solid #292e38;
-  padding: 0 12px;
+  background: var(--sc-surface);
+  border-bottom: 2px solid var(--sc-border);
+  padding: 0 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  transition: border-color 160ms ease;
 }
 
 .sc-header.is-on-air {
-  border-bottom-color: #dc2626;
+  border-bottom-color: var(--sc-pgm);
+}
+
+/* Panels */
+.sc-panel {
+  background: var(--sc-surface);
+  border: 1px solid var(--sc-border);
+  border-radius: 5px;
+}
+
+.sc-panel-head {
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--sc-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Inputs & Selects */
+.sc-input {
+  width: 100%;
+  background: var(--sc-input-bg);
+  color: #f1f5f9;
+  border: 1px solid var(--sc-border-strong);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 120ms ease;
+}
+
+.sc-input:focus {
+  border-color: #3b82f6;
+}
+
+.sc-input::placeholder {
+  color: var(--sc-text-dim);
+}
+
+.sc-select {
+  width: 100%;
+  background: var(--sc-input-bg);
+  color: #f1f5f9;
+  border: 1px solid var(--sc-border-strong);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font-size: 13px;
+  outline: none;
+}
+
+.sc-select:focus {
+  border-color: #3b82f6;
 }
 
 /* Monitor backdrops */
@@ -42,7 +139,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-color: #0b0d11;
+  background-color: #090b10;
   background-image:
     linear-gradient(45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
     linear-gradient(-45deg, rgba(255, 255, 255, 0.03) 25%, transparent 25%),
@@ -79,7 +176,7 @@
 /* Tactile console flash */
 @keyframes scKeyFlash {
   0% {
-    filter: brightness(1.28);
+    filter: brightness(1.3);
   }
   100% {
     filter: brightness(1);
@@ -87,56 +184,14 @@
 }
 
 .sc-flashed {
-  animation: scKeyFlash 140ms ease-out;
-}
-
-/* vMix matte panels */
-.sc-panel {
-  background: #191c22;
-  border: 1px solid #2a2f3a;
-  border-radius: 4px;
-}
-
-.sc-panel-head {
-  height: 34px;
-  padding: 0 10px;
-  border-bottom: 1px solid #262b35;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.sc-input {
-  width: 100%;
-  background: #101217;
-  color: #f1f5f9;
-  border: 1px solid #2d3340;
-  border-radius: 3px;
-  padding: 6px 9px;
-  font-size: 13px;
-  outline: none;
-}
-
-.sc-input:focus {
-  border-color: #4f5b70;
-}
-
-/* Lobby */
-.sc-lobby {
-  min-height: 100vh;
-  background: #121418;
-  color: #e4e7ec;
-  display: flex;
-  flex-direction: column;
+  animation: scKeyFlash 150ms ease-out;
 }
 
 /* Enlarged vMix-style tactile pads */
 .sc-pad {
-  border-radius: 4px;
-  border: 1px solid #2f3542;
-  background: #14171d;
+  border-radius: 5px;
+  border: 1px solid var(--sc-border-strong);
+  background: #10141c;
   padding: 12px;
   text-align: left;
   display: flex;
@@ -148,21 +203,44 @@
 }
 
 .sc-pad:hover:not(:disabled) {
-  background: #1e232c;
-  border-color: #434c5e;
+  background: #1b2230;
+  border-color: #465066;
 }
 
 .sc-pad.is-active {
-  background: #13281c;
-  border-color: #16a34a;
+  background: #12281c;
+  border-color: var(--sc-pvw);
 }
 
 .sc-pad.is-diff {
   background: #2b200e;
-  border-color: #d97706;
+  border-color: var(--sc-warn);
 }
 
 .sc-pad.is-danger {
   background: #2c1417;
-  border-color: #dc2626;
+  border-color: var(--sc-pgm);
+}
+
+/* Subtle custom scrollbars inside Studio */
+.sc-root *::-webkit-scrollbar,
+.sc-lobby *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.sc-root *::-webkit-scrollbar-track,
+.sc-lobby *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sc-root *::-webkit-scrollbar-thumb,
+.sc-lobby *::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.2);
+  border-radius: 3px;
+}
+
+.sc-root *::-webkit-scrollbar-thumb:hover,
+.sc-lobby *::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.36);
 }

@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
 import { useOverlayPlayback } from "./useOverlayPlayback";
 import { BroadcastGraphic } from "./BroadcastGraphic";
+import { parseOutputSessionId } from "./studio/routing";
 
 export default function OverlayWindow() {
-  const sessionId = new URLSearchParams(window.location.search).get("session")?.trim() || "default";
+  const [sessionId, setSessionId] = useState(() => parseOutputSessionId());
+  useEffect(() => {
+    const onPopState = () => setSessionId(parseOutputSessionId());
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
   const state = useOverlayPlayback({ role: "output", sessionId });
   const [scale, setScale] = useState(1);
 
