@@ -46,6 +46,9 @@ export function StoryCueList({
           items.map((story, idx) => {
             const isCurrent = story.id === activeStoryId;
             const storyOnAir = story.graphics.some((g) => g.id === onAirGraphicId);
+            const highlightList = story.graphics.filter(
+              (g) => g.draftFields?.headlinePresentation === "bulletin"
+            );
             const sotList = story.graphics.filter((g) => g.templateType === "SOT");
             return (
               <React.Fragment key={story.id}>
@@ -64,12 +67,48 @@ export function StoryCueList({
                   <span className="flex-1 text-[12px] font-semibold truncate">
                     {story.title}
                   </span>
+                  {highlightList.length > 1 && (
+                    <span className="sc-mono text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[#261d0e] text-[#fbbf24] border border-[#d97706]/40 shrink-0">
+                      HL×{highlightList.length}
+                    </span>
+                  )}
                   {storyOnAir && (
                     <span className="sc-mono text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-[#dc2626]/20 text-[#f87171] border border-[#dc2626]/40 shrink-0">
                       ON AIR
                     </span>
                   )}
                 </button>
+
+                {isCurrent &&
+                  highlightList.length > 1 &&
+                  highlightList.map((hl, hIdx) => {
+                    const hlSelected =
+                      selectedGraphicId === hl.id && presetMode === "cue";
+                    const hlOnAir = onAirGraphicId === hl.id;
+                    return (
+                      <button
+                        key={hl.id}
+                        type="button"
+                        onClick={() => onSelectCue(hl)}
+                        className={`ml-6 px-2.5 py-1.5 rounded text-left text-[11.5px] flex items-center justify-between gap-2 transition-colors ${
+                          hlSelected
+                            ? "bg-[#261d0e] text-[#fde68a] border border-[#d97706]/60"
+                            : "text-[#94a3b8] hover:bg-[#1c222e] hover:text-white border border-transparent"
+                        }`}
+                      >
+                        <span className="truncate">
+                          HL {hIdx + 1} · {hl.draftFields.headline || "Headline"}
+                        </span>
+                        <span className="sc-mono text-[10px] text-[#606a7a] shrink-0">
+                          {hlOnAir ? (
+                            <span className="text-[#f87171] font-bold">LIVE</span>
+                          ) : (
+                            "←/→"
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
 
                 {isCurrent &&
                   sotList.map((sot, sIdx) => {

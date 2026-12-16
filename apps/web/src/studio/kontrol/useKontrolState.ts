@@ -818,22 +818,40 @@ export function useKontrolState({
     []
   );
 
+  const navigateStory = useCallback(
+    (direction: -1 | 1) => {
+      if (rundown.items.length === 0) return;
+      const idx = rundown.items.findIndex((i) => i.id === selectedStoryId);
+      const nextIdx =
+        idx < 0
+          ? 0
+          : Math.max(0, Math.min(rundown.items.length - 1, idx + direction));
+      const nextStory = rundown.items[nextIdx];
+      if (nextStory && nextStory.id !== selectedStoryId) {
+        selectStory(nextStory.id);
+      }
+    },
+    [rundown.items, selectedStoryId, selectStory]
+  );
+
   const navigateHighlightOrLive = useCallback(
     (direction: -1 | 1) => {
       const isHighlight =
         presetMode === "cue" &&
-        activeCue?.templateType === "HEADLINE" &&
-        effectivePreviewFields?.contentMode === "highlight";
+        (activeCue?.draftFields?.headlinePresentation === "bulletin" ||
+          effectivePreviewFields?.headlinePresentation === "bulletin");
 
       if (isHighlight && activeStory) {
         const highlightCues = activeStory.graphics.filter(
-          (g) => g.templateType === "HEADLINE"
+          (g) => g.draftFields?.headlinePresentation === "bulletin"
         );
-        if (highlightCues.length > 1) {
-          const idx = highlightCues.findIndex((g) => g.id === activeCue.id);
-          const nextIdx =
-            (idx + direction + highlightCues.length) % highlightCues.length;
-          selectCue(highlightCues[nextIdx]!);
+        if (highlightCues.length > 0) {
+          const idx = highlightCues.findIndex((g) => g.id === activeCue?.id);
+          const targetIdx = idx + direction;
+          if (targetIdx >= 0 && targetIdx < highlightCues.length) {
+            selectCue(highlightCues[targetIdx]!);
+          }
+          // Never trigger live TAKE/CLEAR when on a Highlight cue
           return;
         }
       }
@@ -847,7 +865,7 @@ export function useKontrolState({
     [
       presetMode,
       activeCue,
-      effectivePreviewFields?.contentMode,
+      effectivePreviewFields?.headlinePresentation,
       activeStory,
       selectCue,
       handleTake,
@@ -855,7 +873,7 @@ export function useKontrolState({
     ]
   );
 
-  // Capture-phase keyboard handler
+  // Capture-phase keyboard handler: ALWAYS works even when a button has white focus ring!
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -874,7 +892,12 @@ export function useKontrolState({
       const consume = () => {
         e.preventDefault();
         e.stopPropagation();
-        if (target && target.tagName === "BUTTON") {
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === "BUTTON" ||
+            target.getAttribute("role") === "button" ||
+            target.tagName === "A")
+        ) {
           target.blur();
         }
       };
@@ -882,6 +905,12 @@ export function useKontrolState({
       if (e.key === " " || e.key === "Enter") {
         consume();
         void handleTake();
+      } else if (e.key === "ArrowUp") {
+        consume();
+        navigateStory(-1);
+      } else if (e.key === "ArrowDown") {
+        consume();
+        navigateStory(1);
       } else if (e.key === "ArrowRight") {
         consume();
         navigateHighlightOrLive(1);
@@ -955,11 +984,27 @@ export function useKontrolState({
         onToggleHelp();
       }
     };
+
+    // Suppress Space/Enter keyup on focused buttons so browser never fires a stray click
+    const onKeyUp = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (isTextInputElement(target)) return;
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+    };
   }, [
     active,
     handleTake,
+    navigateStory,
     navigateHighlightOrLive,
     handleUpdateLive,
     handleClear,

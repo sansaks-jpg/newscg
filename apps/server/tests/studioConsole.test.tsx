@@ -259,6 +259,134 @@ describe("Studio Console end-to-end safety", () => {
     expect(host.textContent).toContain("Tambah Grafis Utama");
   });
 
+  it("navigates Highlight multi-headline cues with ArrowRight/ArrowLeft without triggering TAKE and handles ArrowDown even when a button is focused", async () => {
+    const highlightRundown: Rundown = {
+      ...sampleRundown,
+      items: [
+        {
+          id: "st-hl",
+          rundownId: "rd-1",
+          slug: "HL-MULTI",
+          title: "HIGHLIGHT UTAMA",
+          format: "PKG",
+          cgRequired: true,
+          estimatedDurationSeconds: 90,
+          sortOrder: 0,
+          graphics: [
+            {
+              id: "hl-1",
+              itemId: "st-hl",
+              templateType: "HEADLINE",
+              sortOrder: 0,
+              lastPushedFields: null,
+              draftFields: {
+                headline: "HEADLINE SATU",
+                kicker: "HIGHLIGHT",
+                showKicker: "true",
+                headlinePresentation: "bulletin"
+              }
+            },
+            {
+              id: "hl-2",
+              itemId: "st-hl",
+              templateType: "HEADLINE",
+              sortOrder: 1,
+              lastPushedFields: null,
+              draftFields: {
+                headline: "HEADLINE DUA",
+                kicker: "HIGHLIGHT",
+                showKicker: "true",
+                headlinePresentation: "bulletin"
+              }
+            }
+          ]
+        },
+        ...sampleRundown.items
+      ]
+    };
+
+    const onStoryChange = vi.fn();
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: highlightRundown,
+          live: baseLive,
+          master: baseMaster,
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-hl",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange,
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    // Both resizable workspace splitters exist
+    const splitters = host.querySelectorAll('[role="separator"]');
+    expect(splitters.length).toBe(2);
+
+    // Focus a button (simulating white focus ring) and press ArrowRight on Highlight -> moves to HL 2 without calling /api/live/take
+    const someBtn = findButton("Headline");
+    someBtn.focus();
+    await act(async () => {
+      someBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    const takeCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/live/take"));
+    expect(takeCalls.length).toBe(0);
+
+    // ArrowDown navigates to next story even while button had focus
+    await act(async () => {
+      someBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    expect(onStoryChange).toHaveBeenCalledWith("st-1");
+  });
+
+  it("opens Edit dengan AI modal in Rundown tab", async () => {
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: baseLive,
+          master: baseMaster,
+          activeTab: "rundown",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    await act(async () => findButton("Edit dengan AI").click());
+    expect(host.textContent).toContain("Tambah / Edit Rundown dengan AI Agent");
+  });
+
   it("renders UI Klasik toggle in SessionsLobby and Settings Output panel", async () => {
     const onSwitchClassicUi = vi.fn();
     await act(async () => {

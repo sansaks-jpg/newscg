@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Copy, Plus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Download, Plus, Search, Sparkles, Upload } from "lucide-react";
 import type { RundownItem } from "@newscg/shared";
 
 interface StoryTableProps {
@@ -10,18 +10,27 @@ interface StoryTableProps {
   onSelectStory: (storyId: string) => void;
   onAddStory: () => void;
   onDuplicateSelected: () => void;
+  onOpenAiModal: () => void;
+  onImportJson: () => void;
+  onExportJson: () => void;
   onMoveStory: (storyId: string, direction: -1 | 1) => void;
   busy: boolean;
 }
 
 function getStoryTypeBadge(item: RundownItem): { label: string; tone: string } {
+  const highlights = item.graphics.filter(
+    (g) => g.draftFields?.headlinePresentation === "bulletin"
+  );
+  if (highlights.length > 0) {
+    return {
+      label: highlights.length > 1 ? `Highlight (${highlights.length})` : "Highlight",
+      tone: "text-[#fbbf24]"
+    };
+  }
   const primary = item.graphics.find((g) => g.templateType !== "SOT") || item.graphics[0];
   if (!primary) return { label: "Kosong", tone: "text-[#606a7a]" };
   if (primary.templateType === "CREDITS") return { label: "Credits", tone: "text-[#c084fc]" };
   if (primary.templateType === "BREAKING") return { label: "Breaking", tone: "text-[#f87171]" };
-  if (primary.draftFields?.contentMode === "highlight") {
-    return { label: "Highlight", tone: "text-[#fbbf24]" };
-  }
   return { label: "Headline", tone: "text-[#94a3b8]" };
 }
 
@@ -34,6 +43,9 @@ export function StoryTable({
   onSelectStory,
   onAddStory,
   onDuplicateSelected,
+  onOpenAiModal,
+  onImportJson,
+  onExportJson,
   onMoveStory,
   busy
 }: StoryTableProps) {
@@ -55,7 +67,7 @@ export function StoryTable({
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
       {/* Toolbar */}
       <div className="px-3 py-2.5 border-b border-[#252b37] flex flex-wrap items-center justify-between gap-2 shrink-0 bg-[#151922]">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={busy}
@@ -68,12 +80,43 @@ export function StoryTable({
 
           <button
             type="button"
+            onClick={onOpenAiModal}
+            title="Buat atau edit berita rundown menggunakan AI Agent"
+            className="h-8 px-3 rounded bg-[#1d335c] hover:bg-[#2563eb] border border-[#2b4980] text-[#dbeafe] hover:text-white font-semibold text-[12px] inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Sparkles size={13} />
+            <span>Edit dengan AI</span>
+          </button>
+
+          <button
+            type="button"
             disabled={busy || !selectedStoryId}
             onClick={onDuplicateSelected}
             className="h-8 px-3 rounded bg-[#1b202b] hover:bg-[#252c3b] border border-[#2d3544] text-[#cbd5e1] hover:text-white font-semibold text-[12px] inline-flex items-center gap-1.5 transition-colors"
           >
             <Copy size={13} />
             <span>Duplikat</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onImportJson}
+            title="Impor rundown dari file JSON"
+            className="h-8 px-2.5 rounded bg-[#1b202b] hover:bg-[#252c3b] border border-[#2d3544] text-[#cbd5e1] hover:text-white font-semibold text-[12px] inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Upload size={13} />
+            <span className="hidden xl:inline">Impor</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onExportJson}
+            title="Ekspor rundown ini ke file JSON"
+            className="h-8 px-2.5 rounded bg-[#1b202b] hover:bg-[#252c3b] border border-[#2d3544] text-[#cbd5e1] hover:text-white font-semibold text-[12px] inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Download size={13} />
+            <span className="hidden xl:inline">Ekspor</span>
           </button>
         </div>
 

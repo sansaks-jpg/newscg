@@ -33,6 +33,7 @@ import { api, mutate, setActiveSessionId } from "./api";
 import { subscribeLiveStream } from "./liveStream";
 import { SessionsLobby } from "./studio/lobby/SessionsLobby";
 import { StudioConsole } from "./studio/StudioConsole";
+import { StudioToast } from "./studio/StudioToast";
 import {
   buildOutputUrl,
   isOutputPath,
@@ -410,14 +411,7 @@ export default function App() {
               onCopyOutputUrl={(id) => copyOutputUrl(id)}
               onToast={setToast}
             />
-            {toast && (
-              <div className="toast" role="status">
-                <span>{toast}</span>
-                <button onClick={() => setToast("")}>
-                  <X size={14} />
-                </button>
-              </div>
-            )}
+            {toast && <StudioToast message={toast} onClose={() => setToast("")} />}
           </>
         );
       }
@@ -435,14 +429,7 @@ export default function App() {
           onRefresh={reload}
           onToast={setToast}
         />
-        {toast && (
-          <div className="toast" role="status">
-            <span>{toast}</span>
-            <button onClick={() => setToast("")}>
-              <X size={14} />
-            </button>
-          </div>
-        )}
+        {toast && <StudioToast message={toast} onClose={() => setToast("")} />}
       </>
     );
   }

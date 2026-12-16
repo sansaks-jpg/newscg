@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LiveState, MasterOverlayState, Rundown } from "@newscg/shared";
 import { useOverlayPlayback } from "../../useOverlayPlayback";
 import type { CanvasBackdrop, EnlargedPadMode } from "../../uiPreferences";
@@ -9,6 +9,21 @@ import { StoryCueList } from "./StoryCueList";
 import { PreviewEditor } from "./PreviewEditor";
 import { MasterOverlayDeck } from "./MasterOverlayDeck";
 import { LivePadDeck } from "./LivePadDeck";
+
+const MONITOR_HEIGHT_KEY = "newscg-studio-monitor-height";
+const LIST_WIDTH_KEY = "newscg-studio-list-width";
+const DEFAULT_MONITOR_HEIGHT = 290;
+const DEFAULT_LIST_WIDTH = 270;
+
+function loadClampedNumber(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = Number(localStorage.getItem(key));
+    if (Number.isFinite(raw) && raw >= min && raw <= max) return raw;
+  } catch {
+    // storage unavailable
+  }
+  return fallback;
+}
 
 function formatElapsed(sinceIso: string | null): string {
   if (!sinceIso) return "00:00";
@@ -54,12 +69,80 @@ export function KontrolView({
   const programPlayback = useOverlayPlayback({ role: "monitor", sessionId: rundown.id });
   const [, setTick] = useState(0);
 
+  const [monitorHeight, setMonitorHeight] = useState(() =>
+    loadClampedNumber(MONITOR_HEIGHT_KEY, DEFAULT_MONITOR_HEIGHT, 190, 560)
+  );
+  const [listWidth, setListWidth] = useState(() =>
+    loadClampedNumber(LIST_WIDTH_KEY, DEFAULT_LIST_WIDTH, 180, 480)
+  );
+  const [draggingAxis, setDraggingAxis] = useState<"y" | "x" | null>(null);
+  const containerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MONITOR_HEIGHT_KEY, String(Math.round(monitorHeight)));
+    } catch {
+      // ignore
+    }
+  }, [monitorHeight]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LIST_WIDTH_KEY, String(Math.round(listWidth)));
+    } catch {
+      // ignore
+    }
+  }, [listWidth]);
+
   // Refresh ON AIR elapsed counter every second while live
   useEffect(() => {
     if (!live.onAirGraphicId) return;
     const id = setInterval(() => setTick((t) => t + 1), 1000);
     return () => clearInterval(id);
   }, [live.onAirGraphicId]);
+
+  const startVerticalResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight = monitorHeight;
+    setDraggingAxis("y");
+
+    const onMove = (ev: PointerEvent) => {
+      const containerH = containerRef.current?.getBoundingClientRect().height || 800;
+      const maxH = Math.max(260, Math.min(560, Math.floor(containerH * 0.65)));
+      const next = Math.max(190, Math.min(maxH, startHeight + (ev.clientY - startY)));
+      setMonitorHeight(next);
+    };
+    const onUp = () => {
+      setDraggingAxis(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  const startHorizontalResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = listWidth;
+    setDraggingAxis("x");
+
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.max(180, Math.min(480, startWidth + (ev.clientX - startX)));
+      setListWidth(next);
+    };
+    const onUp = () => {
+      setDraggingAxis(null);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
+  // Compute exact 16:9 monitor max-width from user-resized height (subtracting 28px tally header + borders)
+  const monitorMaxWidth = Math.max(260, Math.round(((monitorHeight - 28) * 16) / 9));
 
   const k = useKontrolState({
     rundown,
@@ -76,11 +159,19 @@ export function KontrolView({
   });
 
   return (
-    <main className="flex-1 min-h-0 flex flex-col gap-2.5 p-2.5 overflow-y-auto lg:overflow-hidden">
+    <main
+      ref={containerRef}
+      className={`flex-1 min-h-0 flex flex-col p-2.5 overflow-y-auto lg:overflow-hidden ${
+        draggingAxis ? "select-none" : ""
+      }`}
+    >
       {/* UPPER DECK: Dual 16:9 Broadcast Monitors + Center Switcher */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_160px_minmax(0,1fr)] gap-2.5 items-stretch shrink-0">
+      <div
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_160px_minmax(0,1fr)] gap-2.5 items-stretch shrink-0"
+        style={{ minHeight: 190 }}
+      >
         <div className="min-w-0 flex flex-col justify-center">
-          <div className="w-full max-w-[520px] xl:max-w-[580px] mx-auto">
+          <div className="w-full mx-auto" style={{ maxWidth: monitorMaxWidth }}>
             <StudioMonitor
               kind="preview"
               type={k.previewGraphic?.templateType || null}
@@ -113,7 +204,7 @@ export function KontrolView({
         />
 
         <div className="min-w-0 flex flex-col justify-center">
-          <div className="w-full max-w-[520px] xl:max-w-[580px] mx-auto">
+          <div className="w-full mx-auto" style={{ maxWidth: monitorMaxWidth }}>
             <StudioMonitor
               kind="program"
               type={programPlayback.graphic?.templateType || null}
@@ -133,7 +224,28 @@ export function KontrolView({
         </div>
       </div>
 
-      {/* LOWER DECK: 3-Column Broadcast Console or Enlarged Pad Deck */}
+      {/* HORIZONTAL DRAG SPLITTER (Monitor Deck <-> Control Deck) */}
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Ubah ukuran panel monitor dan panel kontrol"
+        title="Seret atas/bawah untuk mengubah ukuran monitor (klik ganda untuk reset)"
+        onPointerDown={startVerticalResize}
+        onDoubleClick={() => setMonitorHeight(DEFAULT_MONITOR_HEIGHT)}
+        className={`hidden lg:flex items-center justify-center h-3 shrink-0 cursor-row-resize group my-0.5 ${
+          draggingAxis === "y" ? "is-dragging" : ""
+        }`}
+      >
+        <div
+          className={`w-16 h-1 rounded-full transition-colors ${
+            draggingAxis === "y"
+              ? "bg-[#3b82f6]"
+              : "bg-[#252b37] group-hover:bg-[#4b5563]"
+          }`}
+        />
+      </div>
+
+      {/* LOWER DECK: 3-Column Broadcast Console (with resizable List column) or Enlarged Pad Deck */}
       {k.kontrolMode === "live" ? (
         <LivePadDeck
           items={rundown.items}
@@ -173,68 +285,101 @@ export function KontrolView({
           onToggleMasterMute={() => void k.toggleMasterMute()}
         />
       ) : (
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-[270px_1fr_280px] gap-2.5 lg:overflow-hidden">
-          <StoryCueList
-            items={rundown.items}
-            activeStoryId={k.activeStory?.id ?? null}
-            selectedGraphicId={k.selectedGraphicId}
-            presetMode={k.presetMode}
-            onAirGraphicId={live.onAirGraphicId}
-            onSelectStory={k.selectStory}
-            onSelectCue={k.selectCue}
-            onOpenRundown={onOpenRundownTab}
-          />
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2.5 lg:gap-0 lg:overflow-hidden">
+          {/* Resizable Left List Column */}
+          <div
+            className="w-full lg:shrink-0 min-h-[200px] lg:min-h-0 flex flex-col"
+            style={{ width: undefined }}
+          >
+            <div
+              className="w-full h-full flex flex-col lg:w-[var(--sc-list-w)]"
+              style={{ ["--sc-list-w" as string]: `${listWidth}px` }}
+            >
+              <StoryCueList
+                items={rundown.items}
+                activeStoryId={k.activeStory?.id ?? null}
+                selectedGraphicId={k.selectedGraphicId}
+                presetMode={k.presetMode}
+                onAirGraphicId={live.onAirGraphicId}
+                onSelectStory={k.selectStory}
+                onSelectCue={k.selectCue}
+                onOpenRundown={onOpenRundownTab}
+              />
+            </div>
+          </div>
 
-          <PreviewEditor
-            activeCue={k.activeCue}
-            presetMode={k.presetMode}
-            stagedFields={k.stagedFields}
-            anchorDefaults={k.anchorDefaults}
-            reporterDefaults={k.reporterDefaults}
-            isSotSelected={k.isSotSelected}
-            isDetailOn={k.isDetailOn}
-            isKickerOn={k.isKickerOn}
-            isLocationOn={k.isLocationOn}
-            onSelectCueMode={() => {
-              k.setPresetMode("cue");
-              const primary =
-                k.activeStory?.graphics.find((g) => g.templateType !== "SOT") ||
-                k.activeStory?.graphics[0];
-              if (primary) k.selectCue(primary);
-            }}
-            onStageSot={() => k.stageSot()}
-            onToggleAnchor={() => {
-              k.flashKey("P");
-              k.setPresetMode((m) => (m === "anchor" ? "cue" : "anchor"));
-            }}
-            onToggleReporter={() => {
-              k.flashKey("O");
-              k.setPresetMode((m) => (m === "reporter" ? "cue" : "reporter"));
-            }}
-            onCleanHeadline={k.stageCleanHeadline}
-            onReset={k.handleResetPreview}
-            onUpdateField={k.updateField}
-            onBlurPersist={() => void k.persistDraftIfDirty()}
-            onSaveAnchor={k.saveAnchorInline}
-            onSaveReporter={k.saveReporterInline}
-            onToggleDetail={k.toggleDetail}
-            onToggleKicker={k.toggleKicker}
-            onToggleLocation={k.toggleLocation}
-          />
+          {/* VERTICAL DRAG SPLITTER (Daftar Berita <-> Editor Preview) */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Ubah lebar daftar berita"
+            title="Seret kiri/kanan untuk mengubah lebar daftar berita (klik ganda untuk reset)"
+            onPointerDown={startHorizontalResize}
+            onDoubleClick={() => setListWidth(DEFAULT_LIST_WIDTH)}
+            className="hidden lg:flex items-center justify-center w-2.5 shrink-0 cursor-col-resize group"
+          >
+            <div
+              className={`h-12 w-1 rounded-full transition-colors ${
+                draggingAxis === "x"
+                  ? "bg-[#3b82f6]"
+                  : "bg-[#252b37] group-hover:bg-[#4b5563]"
+              }`}
+            />
+          </div>
 
-          <MasterOverlayDeck
-            rundown={rundown}
-            master={master}
-            layers={k.masterLayerItems}
-            hasMasterDiff={k.hasMasterDiff}
-            masterMuted={k.masterMuted}
-            flashedKey={k.flashedKey}
-            onToggleLayer={k.toggleStagedMasterKey}
-            onApplyMaster={() => void k.applyMaster()}
-            onActivateAllBranding={() => void k.activateAllBranding()}
-            onToggleMasterMute={() => void k.toggleMasterMute()}
-            onApplyTicker={k.applyTickerQuick}
-          />
+          {/* Editor Preview + Master Overlay */}
+          <div className="flex-1 min-w-0 min-h-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-2.5 lg:overflow-hidden">
+            <PreviewEditor
+              activeCue={k.activeCue}
+              presetMode={k.presetMode}
+              stagedFields={k.stagedFields}
+              anchorDefaults={k.anchorDefaults}
+              reporterDefaults={k.reporterDefaults}
+              isSotSelected={k.isSotSelected}
+              isDetailOn={k.isDetailOn}
+              isKickerOn={k.isKickerOn}
+              isLocationOn={k.isLocationOn}
+              onSelectCueMode={() => {
+                k.setPresetMode("cue");
+                const primary =
+                  k.activeStory?.graphics.find((g) => g.templateType !== "SOT") ||
+                  k.activeStory?.graphics[0];
+                if (primary) k.selectCue(primary);
+              }}
+              onStageSot={() => k.stageSot()}
+              onToggleAnchor={() => {
+                k.flashKey("P");
+                k.setPresetMode((m) => (m === "anchor" ? "cue" : "anchor"));
+              }}
+              onToggleReporter={() => {
+                k.flashKey("O");
+                k.setPresetMode((m) => (m === "reporter" ? "cue" : "reporter"));
+              }}
+              onCleanHeadline={k.stageCleanHeadline}
+              onReset={k.handleResetPreview}
+              onUpdateField={k.updateField}
+              onBlurPersist={() => void k.persistDraftIfDirty()}
+              onSaveAnchor={k.saveAnchorInline}
+              onSaveReporter={k.saveReporterInline}
+              onToggleDetail={k.toggleDetail}
+              onToggleKicker={k.toggleKicker}
+              onToggleLocation={k.toggleLocation}
+            />
+
+            <MasterOverlayDeck
+              rundown={rundown}
+              master={master}
+              layers={k.masterLayerItems}
+              hasMasterDiff={k.hasMasterDiff}
+              masterMuted={k.masterMuted}
+              flashedKey={k.flashedKey}
+              onToggleLayer={k.toggleStagedMasterKey}
+              onApplyMaster={() => void k.applyMaster()}
+              onActivateAllBranding={() => void k.activateAllBranding()}
+              onToggleMasterMute={() => void k.toggleMasterMute()}
+              onApplyTicker={k.applyTickerQuick}
+            />
+          </div>
         </div>
       )}
     </main>

@@ -16,6 +16,9 @@ interface StoryInspectorProps {
     nextTemplateType: TemplateType,
     nextFields: Record<string, string>
   ) => Promise<void>;
+  onAddHighlightHeadline: (storyId: string) => Promise<void>;
+  onUpdateGraphicFields: (graphic: GraphicItem, fields: Record<string, string>) => Promise<void>;
+  onDeleteGraphic: (graphicId: string) => Promise<void>;
   onAddSot: (storyId: string) => Promise<void>;
   onUpdateSot: (graphic: GraphicItem, fields: Record<string, string>) => Promise<void>;
   onDeleteSot: (graphicId: string) => Promise<void>;
@@ -29,7 +32,7 @@ function detectMode(graphic: GraphicItem | undefined): InspectorMode {
   if (!graphic) return "headline";
   if (graphic.templateType === "CREDITS") return "credits";
   if (graphic.templateType === "BREAKING") return "breaking";
-  if (graphic.draftFields?.contentMode === "highlight") return "highlight";
+  if (graphic.draftFields?.headlinePresentation === "bulletin") return "highlight";
   return "headline";
 }
 
@@ -40,18 +43,27 @@ export function StoryInspector({
   busy,
   onCreatePrimaryGraphic,
   onSavePrimary,
+  onAddHighlightHeadline,
+  onUpdateGraphicFields,
+  onDeleteGraphic,
   onAddSot,
   onUpdateSot,
   onDeleteSot,
   onDeleteStory,
   onSendToPreview
 }: StoryInspectorProps) {
+  const highlightList = (story?.graphics || []).filter(
+    (g) => g.draftFields?.headlinePresentation === "bulletin"
+  );
   const primary =
-    story?.graphics.find((g) => g.templateType !== "SOT") || story?.graphics[0];
+    highlightList[0] ||
+    story?.graphics.find((g) => g.templateType !== "SOT") ||
+    story?.graphics[0];
   const sotList = (story?.graphics || []).filter((g) => g.templateType === "SOT");
 
   const [mode, setMode] = useState<InspectorMode>(() => detectMode(primary));
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [highlightDrafts, setHighlightDrafts] = useState<Record<string, string>>({});
   const [sotDrafts, setSotDrafts] = useState<
     Record<string, { name: string; role: string }>
   >({});
@@ -64,6 +76,11 @@ export function StoryInspector({
         ? normalizeHeadlineTopicFields(primary.templateType, primary.draftFields)
         : {}
     );
+    const nextHl: Record<string, string> = {};
+    for (const h of highlightList) {
+      nextHl[h.id] = h.draftFields.headline || "";
+    }
+    setHighlightDrafts(nextHl);
     const nextSot: Record<string, { name: string; role: string }> = {};
     for (const s of sotList) {
       nextSot[s.id] = {
@@ -143,13 +160,13 @@ export function StoryInspector({
     } else if (nextMode === "highlight") {
       targetTemplate = "HEADLINE";
       if (!patched.headline?.trim()) return;
-      patched.contentMode = "highlight";
+      patched.headlinePresentation = "bulletin";
       patched.kicker = patched.kicker || "HIGHLIGHT";
       patched.showKicker = "true";
     } else {
       targetTemplate = "HEADLINE";
       if (!patched.headline?.trim()) return;
-      patched.contentMode = "headline";
+      patched.headlinePresentation = "standard";
     }
 
     setSaving(true);
@@ -231,7 +248,104 @@ export function StoryInspector({
         </div>
 
         {/* Core Fields */}
-        {mode === "credits" ? (
+        {mode === "highlight" ? (
+          <div className="flex flex-col gap-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11.5px] font-semibold text-[#fbbf24]">
+                Daftar Headline Highlight ({Math.max(1, highlightList.length)})
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void onAddHighlightHeadline(story.id)}
+                className="text-[11.5px] font-semibold text-[#60a5fa] hover:text-[#93c5fd] inline-flex items-center gap-1"
+              >
+                <Plus size={12} />
+                <span>Tambah Highlight</span>
+              </button>
+            </div>
+
+            {(highlightList.length > 0 ? highlightList : [primary]).map((hl, hIdx) => {
+              const hlVal =
+                highlightDrafts[hl.id] ?? hl.draftFields.headline ?? "";
+              const hlOnAir = onAirGraphicId === hl.id;
+              return (
+                <div
+                  key={hl.id}
+                  className="p-2.5 rounded bg-[#0e1117] border border-[#252b37] flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="sc-mono text-[10.5px] font-bold text-[#fbbf24]">
+                      HIGHLIGHT #{hIdx + 1}
+                    </span>
+                    {highlightList.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={busy || hlOnAir}
+                        onClick={() => void onDeleteGraphic(hl.id)}
+                        title="Hapus headline highlight ini"
+                        className="text-[#606a7a] hover:text-[#f87171] transition-colors"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    value={hlVal}
+                    onChange={(e) =>
+                      setHighlightDrafts((prev) => ({
+                        ...prev,
+                        [hl.id]: e.target.value
+                      }))
+                    }
+                    onBlur={() => {
+                      if (!hlVal.trim()) return;
+                      void onUpdateGraphicFields(hl, {
+                        ...hl.draftFields,
+                        headline: hlVal,
+                        headlinePresentation: "bulletin",
+                        kicker: hl.draftFields.kicker || "HIGHLIGHT",
+                        showKicker: "true"
+                      });
+                    }}
+                    placeholder={`Headline highlight #${hIdx + 1}...`}
+                    className="sc-input text-[12px] font-semibold"
+                  />
+                </div>
+              );
+            })}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Label Topik
+                </label>
+                <input
+                  value={fields.kicker ?? "HIGHLIGHT"}
+                  onChange={(e) =>
+                    setFields((f) => ({ ...f, kicker: e.target.value }))
+                  }
+                  onBlur={() => void persistPrimary()}
+                  className="sc-input"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Lokasi
+                </label>
+                <input
+                  value={fields.location ?? ""}
+                  onChange={(e) =>
+                    setFields((f) => ({ ...f, location: e.target.value }))
+                  }
+                  onBlur={() => void persistPrimary()}
+                  placeholder="JAKARTA"
+                  className="sc-input"
+                />
+              </div>
+            </div>
+          </div>
+        ) : mode === "credits" ? (
           <>
             <div>
               <label className="block text-[11px] text-[#8b95a5] mb-1">

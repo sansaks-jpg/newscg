@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   GraphicItem,
   LiveState,
@@ -7,10 +7,11 @@ import type {
   TemplateType
 } from "@newscg/shared";
 import { usesGlobalTickerTemplate } from "@newscg/shared";
-import { mutate } from "../../api";
+import { api, mutate } from "../../api";
 import { StoryTable } from "./StoryTable";
 import { StoryInspector } from "./StoryInspector";
 import { RundownTickerBar } from "./RundownTickerBar";
+import { AiRundownModal } from "./AiRundownModal";
 
 interface RundownViewProps {
   rundown: Rundown;
@@ -43,6 +44,8 @@ export function RundownView({
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiModalOpen, setAiModalOpen] = useState(false);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (
@@ -205,6 +208,79 @@ export function RundownView({
     }
   };
 
+  const handleAddHighlightHeadline = async (storyId: string) => {
+    setBusy(true);
+    try {
+      const story = rundown.items.find((i) => i.id === storyId);
+      const count = (story?.graphics || []).filter(
+        (g) => g.draftFields?.headlinePresentation === "bulletin"
+      ).length;
+      await mutate(`/api/items/${encodeURIComponent(storyId)}/graphics`, "POST", {
+        templateType: "HEADLINE",
+        sortOrder: story ? story.graphics.length : count,
+        draftFields: {
+          headline: `HIGHLIGHT #${count + 1}`,
+          subline: "",
+          kicker: "HIGHLIGHT",
+          showKicker: "true",
+          headlinePresentation: "bulletin",
+          location: "JAKARTA",
+          showLocation: "false",
+          layoutStyle: "single",
+          showDetail: "false"
+        }
+      });
+      await onRefresh();
+      onToast("Headline highlight ditambahkan.");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menambah highlight.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportJson = async () => {
+    try {
+      const data = await api<unknown>(
+        `/api/rundowns/${encodeURIComponent(rundown.id)}/export`
+      );
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json"
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${rundown.id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      onToast("Rundown berhasil diekspor ke JSON.");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal mengekspor rundown.");
+    }
+  };
+
+  const handleImportJsonFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setBusy(true);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      await mutate("/api/rundowns/import", "POST", parsed);
+      await onRefresh();
+      onToast("Rundown JSON berhasil diimpor.");
+    } catch (err) {
+      onToast(
+        err instanceof Error
+          ? err.message
+          : "File JSON tidak valid atau gagal diimpor."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleAddSot = async (storyId: string) => {
     setBusy(true);
     try {
@@ -330,6 +406,14 @@ export function RundownView({
 
   return (
     <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden bg-[#0e1117]">
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => void handleImportJsonFile(e)}
+      />
+
       <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
         <StoryTable
           items={rundown.items}
@@ -340,6 +424,9 @@ export function RundownView({
           onSelectStory={handleSelectStory}
           onAddStory={() => void handleAddStory()}
           onDuplicateSelected={() => void handleDuplicateSelected()}
+          onOpenAiModal={() => setAiModalOpen(true)}
+          onImportJson={() => importInputRef.current?.click()}
+          onExportJson={() => void handleExportJson()}
           onMoveStory={(id, dir) => void handleMoveStory(id, dir)}
           busy={busy}
         />
@@ -363,12 +450,23 @@ export function RundownView({
         busy={busy}
         onCreatePrimaryGraphic={handleCreatePrimaryGraphic}
         onSavePrimary={handleSavePrimary}
+        onAddHighlightHeadline={handleAddHighlightHeadline}
+        onUpdateGraphicFields={handleUpdateSot}
+        onDeleteGraphic={handleDeleteSot}
         onAddSot={handleAddSot}
         onUpdateSot={handleUpdateSot}
         onDeleteSot={handleDeleteSot}
         onDeleteStory={handleDeleteStory}
         onSendToPreview={onSendToPreview}
       />
+
+      {aiModalOpen && (
+        <AiRundownModal
+          rundownId={rundown.id}
+          onClose={() => setAiModalOpen(false)}
+          onToast={onToast}
+        />
+      )}
     </main>
   );
 }
