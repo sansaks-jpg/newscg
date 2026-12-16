@@ -41,6 +41,7 @@ function formatRelativeTime(iso: string): string {
 interface SessionsLobbyProps {
   rundowns: Rundown[];
   onOpenSession: (rundownId: string) => void;
+  onSwitchClassicUi: () => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
 }
@@ -48,6 +49,7 @@ interface SessionsLobbyProps {
 export function SessionsLobby({
   rundowns,
   onOpenSession,
+  onSwitchClassicUi,
   onRefresh,
   onToast
 }: SessionsLobbyProps) {
@@ -131,10 +133,18 @@ export function SessionsLobby({
           </span>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0">
           <span className="sc-mono text-[12px] text-[#cbd5e1] hidden sm:inline">
             {clock} WIB
           </span>
+          <button
+            type="button"
+            onClick={onSwitchClassicUi}
+            title="Beralih ke Tampilan Klasik (UI Lama)"
+            className="h-8 px-3 rounded bg-[#1b202b] hover:bg-[#252c3b] border border-[#2d3544] text-[#cbd5e1] hover:text-white text-[12px] font-semibold transition-colors"
+          >
+            UI Klasik
+          </button>
           <button
             type="button"
             onClick={() => setCreateOpen(true)}

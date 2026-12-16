@@ -431,6 +431,7 @@ export default function App() {
             setActiveId(id);
             navigateStudio({ kind: "session", sessionId: id, tab: "kontrol" });
           }}
+          onSwitchClassicUi={() => handleChangeUiMode("classic")}
           onRefresh={reload}
           onToast={setToast}
         />

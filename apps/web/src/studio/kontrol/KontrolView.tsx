@@ -80,7 +80,7 @@ export function KontrolView({
       {/* UPPER DECK: Dual 16:9 Broadcast Monitors + Center Switcher */}
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_160px_minmax(0,1fr)] gap-2.5 items-stretch shrink-0">
         <div className="min-w-0 flex flex-col justify-center">
-          <div className="w-full max-w-[600px] mx-auto">
+          <div className="w-full max-w-[520px] xl:max-w-[580px] mx-auto">
             <StudioMonitor
               kind="preview"
               type={k.previewGraphic?.templateType || null}
@@ -113,7 +113,7 @@ export function KontrolView({
         />
 
         <div className="min-w-0 flex flex-col justify-center">
-          <div className="w-full max-w-[600px] mx-auto">
+          <div className="w-full max-w-[520px] xl:max-w-[580px] mx-auto">
             <StudioMonitor
               kind="program"
               type={programPlayback.graphic?.templateType || null}
@@ -215,6 +215,8 @@ export function KontrolView({
             onReset={k.handleResetPreview}
             onUpdateField={k.updateField}
             onBlurPersist={() => void k.persistDraftIfDirty()}
+            onSaveAnchor={k.saveAnchorInline}
+            onSaveReporter={k.saveReporterInline}
             onToggleDetail={k.toggleDetail}
             onToggleKicker={k.toggleKicker}
             onToggleLocation={k.toggleLocation}

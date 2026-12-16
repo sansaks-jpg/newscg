@@ -155,6 +155,33 @@ export function RundownView({
     }
   };
 
+  const handleCreatePrimaryGraphic = async (storyId: string) => {
+    setBusy(true);
+    try {
+      const story = rundown.items.find((i) => i.id === storyId);
+      await mutate(`/api/items/${encodeURIComponent(storyId)}/graphics`, "POST", {
+        templateType: "HEADLINE",
+        sortOrder: 0,
+        draftFields: {
+          headline: story?.title?.toUpperCase() || "BERITA UTAMA",
+          subline: "",
+          kicker: "UTAMA",
+          showKicker: "true",
+          location: "JAKARTA",
+          showLocation: "true",
+          layoutStyle: "single",
+          showDetail: "false"
+        }
+      });
+      await onRefresh();
+      onToast("Grafis utama ditambahkan.");
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : "Gagal menambah grafis.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleSavePrimary = async (
     storyId: string,
     graphic: GraphicItem,
@@ -264,13 +291,16 @@ export function RundownView({
         );
         return;
       }
+      const schedule = rundown.broadcastSchedule || {
+        date: new Date().toISOString().slice(0, 10),
+        time: "18:00",
+        timezone: "WIB" as const
+      };
       await mutate(`/api/rundowns/${encodeURIComponent(rundown.id)}`, "PATCH", {
+        broadcastSchedule: schedule,
         ticker: {
           text: cleaned,
-          forDate:
-            rundown.ticker?.forDate ||
-            rundown.broadcastSchedule?.date ||
-            new Date().toISOString().slice(0, 10),
+          forDate: schedule.date,
           speedMode,
           ...(speedMode === "manual" ? { speed } : {}),
           sources: rundown.ticker?.sources || []
@@ -331,6 +361,7 @@ export function RundownView({
         storyNumber={selectedIndex + 1}
         onAirGraphicId={live.onAirGraphicId}
         busy={busy}
+        onCreatePrimaryGraphic={handleCreatePrimaryGraphic}
         onSavePrimary={handleSavePrimary}
         onAddSot={handleAddSot}
         onUpdateSot={handleUpdateSot}

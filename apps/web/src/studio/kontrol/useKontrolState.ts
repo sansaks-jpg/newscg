@@ -17,7 +17,7 @@ import {
   normalizeHeadlineTopicFields,
   usesGlobalTickerTemplate
 } from "@newscg/shared";
-import { mutate } from "../../api";
+import { api, mutate } from "../../api";
 
 function isTextInputElement(el: HTMLElement | null): boolean {
   if (!el) return false;
@@ -28,6 +28,24 @@ function isTextInputElement(el: HTMLElement | null): boolean {
     return !["button", "submit", "reset", "checkbox", "radio"].includes(type);
   }
   return false;
+}
+
+function safeCreateAnchorGraphic(defaults: NewsAnchorDefaults): GraphicItem | null {
+  if (!defaults.name?.trim()) return null;
+  try {
+    return createNewsAnchorGraphic(defaults);
+  } catch {
+    return null;
+  }
+}
+
+function safeCreateReporterGraphic(defaults: ReporterDefaults): GraphicItem | null {
+  if (!defaults.name?.trim()) return null;
+  try {
+    return createFieldReporterGraphic(defaults);
+  } catch {
+    return null;
+  }
 }
 
 export interface MasterLayerItem {
@@ -68,6 +86,28 @@ export function useKontrolState({
   const [kontrolMode, setKontrolMode] = useState<"edit" | "live">("edit");
   const [flashedKey, setFlashedKey] = useState<string | null>(null);
 
+  const [globalAnchor, setGlobalAnchor] = useState<NewsAnchorDefaults>(defaultNewsAnchorDefaults);
+  const [globalReporter, setGlobalReporter] = useState<ReporterDefaults>(defaultReporterDefaults);
+
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([
+      api<NewsAnchorDefaults>("/api/settings/news-anchor-defaults").catch(
+        () => defaultNewsAnchorDefaults
+      ),
+      api<ReporterDefaults>("/api/settings/reporter-defaults").catch(
+        () => defaultReporterDefaults
+      )
+    ]).then(([a, r]) => {
+      if (!mounted) return;
+      setGlobalAnchor(a);
+      setGlobalReporter(r);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [rundown.id]);
+
   const [selectedStoryId, setSelectedStoryId] = useState<string>(() => {
     if (initialStoryId && rundown.items.some((i) => i.id === initialStoryId)) {
       return initialStoryId;
@@ -83,6 +123,7 @@ export function useKontrolState({
 
   const [stagedFields, setStagedFields] = useState<Record<string, string>>({});
   const [fieldHistory, setFieldHistory] = useState<Record<string, string>[]>([]);
+  const isDirtyRef = useRef(false);
 
   const [stagedMaster, setStagedMaster] = useState<MasterOverlayState>(master);
   const [masterMuted, setMasterMuted] = useState(false);
@@ -107,6 +148,7 @@ export function useKontrolState({
             normalizeHeadlineTopicFields(primary.templateType, primary.draftFields)
           );
           setFieldHistory([]);
+          isDirtyRef.current = false;
         }
       }
     }
@@ -123,6 +165,7 @@ export function useKontrolState({
       setSelectedStoryId("");
       setSelectedGraphicId("");
       setStagedFields({});
+      isDirtyRef.current = false;
       return;
     }
     if (story.id !== selectedStoryId) setSelectedStoryId(story.id);
@@ -135,6 +178,7 @@ export function useKontrolState({
         normalizeHeadlineTopicFields(graphic.templateType, graphic.draftFields)
       );
       setFieldHistory([]);
+      isDirtyRef.current = false;
     }
   }, [rundown, selectedStoryId, selectedGraphicId]);
 
@@ -155,31 +199,46 @@ export function useKontrolState({
     );
   }, [activeStory, selectedGraphicId]);
 
+  const activeCueSavedJson = activeCue
+    ? JSON.stringify(
+        normalizeHeadlineTopicFields(activeCue.templateType, activeCue.draftFields)
+      )
+    : "";
+
+  // Keep Preview in sync when cue changes or after server refresh (unless user is mid-edit)
   useEffect(() => {
-    if (activeCue && presetMode === "cue" && Object.keys(stagedFields).length === 0) {
+    if (!activeCue || presetMode !== "cue") return;
+    if (!isDirtyRef.current || Object.keys(stagedFields).length === 0) {
       setStagedFields(
         normalizeHeadlineTopicFields(activeCue.templateType, activeCue.draftFields)
       );
     }
-  }, [activeCue?.id]);
+  }, [activeCue?.id, activeCueSavedJson]);
 
-  const anchorDefaults: NewsAnchorDefaults =
-    rundown.newsAnchor ?? defaultNewsAnchorDefaults;
-  const reporterDefaults: ReporterDefaults =
-    rundown.reporter ?? defaultReporterDefaults;
+  const anchorDefaults: NewsAnchorDefaults = useMemo(() => {
+    if (rundown.newsAnchor?.name?.trim()) return rundown.newsAnchor;
+    if (globalAnchor.name?.trim()) return globalAnchor;
+    return rundown.newsAnchor ?? globalAnchor ?? defaultNewsAnchorDefaults;
+  }, [rundown.newsAnchor, globalAnchor]);
+
+  const reporterDefaults: ReporterDefaults = useMemo(() => {
+    if (rundown.reporter?.name?.trim()) return rundown.reporter;
+    if (globalReporter.name?.trim()) return globalReporter;
+    return rundown.reporter ?? globalReporter ?? defaultReporterDefaults;
+  }, [rundown.reporter, globalReporter]);
 
   const previewGraphic: GraphicItem | null = useMemo(() => {
-    if (presetMode === "anchor") return createNewsAnchorGraphic(anchorDefaults);
-    if (presetMode === "reporter") return createFieldReporterGraphic(reporterDefaults);
+    if (presetMode === "anchor") return safeCreateAnchorGraphic(anchorDefaults);
+    if (presetMode === "reporter") return safeCreateReporterGraphic(reporterDefaults);
     return activeCue;
   }, [presetMode, anchorDefaults, reporterDefaults, activeCue]);
 
   const effectivePreviewFields: Record<string, string> | null = useMemo(() => {
     if (presetMode === "anchor") {
-      return createNewsAnchorGraphic(anchorDefaults).draftFields;
+      return safeCreateAnchorGraphic(anchorDefaults)?.draftFields ?? null;
     }
     if (presetMode === "reporter") {
-      return createFieldReporterGraphic(reporterDefaults).draftFields;
+      return safeCreateReporterGraphic(reporterDefaults)?.draftFields ?? null;
     }
     if (!activeCue) return null;
     return normalizeHeadlineTopicFields(activeCue.templateType, stagedFields);
@@ -205,9 +264,11 @@ export function useKontrolState({
           normalizeHeadlineTopicFields(primary.templateType, primary.draftFields)
         );
         setFieldHistory([]);
+        isDirtyRef.current = false;
       } else {
         setSelectedGraphicId("");
         setStagedFields({});
+        isDirtyRef.current = false;
       }
     },
     [rundown.items, onStoryChange]
@@ -220,10 +281,12 @@ export function useKontrolState({
       normalizeHeadlineTopicFields(graphic.templateType, graphic.draftFields)
     );
     setFieldHistory([]);
+    isDirtyRef.current = false;
   }, []);
 
   const updateField = useCallback((key: string, value: string) => {
     setPresetMode("cue");
+    isDirtyRef.current = true;
     setStagedFields((prev) => {
       setFieldHistory((h) => [...h.slice(-19), prev]);
       return { ...prev, [key]: value };
@@ -247,12 +310,14 @@ export function useKontrolState({
       normalizeHeadlineTopicFields(activeCue.templateType, activeCue.draftFields)
     );
     setFieldHistory([]);
+    isDirtyRef.current = false;
     flashKey("R");
   }, [activeCue, flashKey]);
 
   const toggleKicker = useCallback(() => {
     flashKey("T");
     setPresetMode("cue");
+    isDirtyRef.current = true;
     setStagedFields((prev) => {
       setFieldHistory((h) => [...h.slice(-19), prev]);
       const currentlyOn = prev.showKicker !== "false" && Boolean(prev.kicker?.trim());
@@ -263,6 +328,7 @@ export function useKontrolState({
   const toggleLocation = useCallback(() => {
     flashKey("L");
     setPresetMode("cue");
+    isDirtyRef.current = true;
     setStagedFields((prev) => {
       setFieldHistory((h) => [...h.slice(-19), prev]);
       const currentlyOn =
@@ -274,6 +340,7 @@ export function useKontrolState({
   const toggleDetail = useCallback(() => {
     flashKey("D");
     setPresetMode("cue");
+    isDirtyRef.current = true;
     setStagedFields((prev) => {
       setFieldHistory((h) => [...h.slice(-19), prev]);
       const isSub = prev.layoutStyle !== "single" && Boolean(prev.subline?.trim());
@@ -288,6 +355,7 @@ export function useKontrolState({
   const stageCleanHeadline = useCallback(() => {
     flashKey("H");
     setPresetMode("cue");
+    isDirtyRef.current = true;
     const headlineCue =
       activeStory?.graphics.find((g) => g.templateType === "HEADLINE") || activeCue;
     if (headlineCue && headlineCue.id !== selectedGraphicId) {
@@ -346,6 +414,38 @@ export function useKontrolState({
     [sotCues, selectedGraphicId, selectCue, flashKey, onToast]
   );
 
+  const saveAnchorInline = useCallback(
+    async (next: NewsAnchorDefaults) => {
+      try {
+        await mutate(`/api/rundowns/${encodeURIComponent(rundown.id)}`, "PATCH", {
+          newsAnchor: next
+        });
+        setGlobalAnchor(next);
+        await onRefresh();
+        onToast("Data News Anchor disimpan.");
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : "Gagal menyimpan News Anchor.");
+      }
+    },
+    [rundown.id, onRefresh, onToast]
+  );
+
+  const saveReporterInline = useCallback(
+    async (next: ReporterDefaults) => {
+      try {
+        await mutate(`/api/rundowns/${encodeURIComponent(rundown.id)}`, "PATCH", {
+          reporter: next
+        });
+        setGlobalReporter(next);
+        await onRefresh();
+        onToast("Data Reporter Lapangan disimpan.");
+      } catch (err) {
+        onToast(err instanceof Error ? err.message : "Gagal menyimpan Reporter.");
+      }
+    },
+    [rundown.id, onRefresh, onToast]
+  );
+
   const persistDraftIfDirty = useCallback(async () => {
     if (presetMode !== "cue" || !activeCue) return;
     const normalized = normalizeHeadlineTopicFields(
@@ -356,10 +456,30 @@ export function useKontrolState({
       activeCue.templateType,
       activeCue.draftFields
     );
-    if (JSON.stringify(normalized) === JSON.stringify(saved)) return;
+    if (JSON.stringify(normalized) === JSON.stringify(saved)) {
+      isDirtyRef.current = false;
+      return;
+    }
+    // Guard required fields before sending PATCH
+    if (
+      (activeCue.templateType === "HEADLINE" || activeCue.templateType === "BREAKING") &&
+      !normalized.headline?.trim()
+    ) {
+      return;
+    }
+    if (
+      (activeCue.templateType === "SOT" || activeCue.templateType === "REPORTER") &&
+      !normalized.name?.trim()
+    ) {
+      return;
+    }
+    if (activeCue.templateType === "CREDITS" && !normalized.creditList?.trim()) {
+      return;
+    }
     await mutate(`/api/graphics/${encodeURIComponent(activeCue.id)}`, "PATCH", {
       draftFields: normalized
     });
+    isDirtyRef.current = false;
     void onRefresh();
   }, [presetMode, activeCue, stagedFields, onRefresh]);
 
@@ -367,6 +487,10 @@ export function useKontrolState({
     flashKey("TAKE");
     try {
       if (presetMode === "anchor") {
+        if (!anchorDefaults.name?.trim()) {
+          onToast("Isi nama News Anchor terlebih dahulu sebelum TAKE.");
+          return;
+        }
         const res = await mutate<{ state: LiveState; error?: string }>(
           "/api/live/news-anchor",
           "POST",
@@ -381,6 +505,10 @@ export function useKontrolState({
         return;
       }
       if (presetMode === "reporter") {
+        if (!reporterDefaults.name?.trim()) {
+          onToast("Isi nama Reporter Lapangan terlebih dahulu sebelum TAKE.");
+          return;
+        }
         const res = await mutate<{ state: LiveState; error?: string }>(
           "/api/live/reporter",
           "POST",
@@ -424,6 +552,8 @@ export function useKontrolState({
     }
   }, [
     presetMode,
+    anchorDefaults.name,
+    reporterDefaults.name,
     activeCue,
     live.onAirGraphicId,
     rundown.id,
@@ -438,6 +568,10 @@ export function useKontrolState({
     flashKey("UPDATE");
     try {
       if (presetMode === "anchor") {
+        if (!anchorDefaults.name?.trim()) {
+          onToast("Isi nama News Anchor terlebih dahulu.");
+          return;
+        }
         const res = await mutate<{ state: LiveState; error?: string }>(
           "/api/live/news-anchor",
           "POST",
@@ -449,6 +583,10 @@ export function useKontrolState({
         return;
       }
       if (presetMode === "reporter") {
+        if (!reporterDefaults.name?.trim()) {
+          onToast("Isi nama Reporter Lapangan terlebih dahulu.");
+          return;
+        }
         const res = await mutate<{ state: LiveState; error?: string }>(
           "/api/live/reporter",
           "POST",
@@ -478,6 +616,8 @@ export function useKontrolState({
     }
   }, [
     presetMode,
+    anchorDefaults.name,
+    reporterDefaults.name,
     activeCue,
     rundown.id,
     effectivePreviewFields,
@@ -603,13 +743,16 @@ export function useKontrolState({
           onToast("Ticker global diterapkan ke Program.");
           return;
         }
+        const schedule = rundown.broadcastSchedule || {
+          date: new Date().toISOString().slice(0, 10),
+          time: "18:00",
+          timezone: "WIB" as const
+        };
         await mutate(`/api/rundowns/${encodeURIComponent(rundown.id)}`, "PATCH", {
+          broadcastSchedule: schedule,
           ticker: {
             text: cleaned,
-            forDate:
-              rundown.ticker?.forDate ||
-              rundown.broadcastSchedule?.date ||
-              new Date().toISOString().slice(0, 10),
+            forDate: schedule.date,
             speedMode: rundown.ticker?.speedMode || "auto",
             ...(rundown.ticker?.speedMode === "manual"
               ? { speed: rundown.ticker.speed }
@@ -617,7 +760,12 @@ export function useKontrolState({
             sources: rundown.ticker?.sources || []
           }
         });
-        await mutate("/api/live/ticker", "POST", { rundownId: rundown.id, immediate: true }, true);
+        await mutate(
+          "/api/live/ticker",
+          "POST",
+          { rundownId: rundown.id, immediate: true },
+          true
+        );
         if (!master.showTicker) {
           await onUpdateMaster({ showTicker: true });
         }
@@ -627,7 +775,14 @@ export function useKontrolState({
         onToast(err instanceof Error ? err.message : "Gagal menerapkan ticker.");
       }
     },
-    [master.broadcastTemplate, master.showTicker, rundown, onUpdateMaster, onRefresh, onToast]
+    [
+      master.broadcastTemplate,
+      master.showTicker,
+      rundown,
+      onUpdateMaster,
+      onRefresh,
+      onToast
+    ]
   );
 
   const startBlackoutHold = () => {
@@ -663,6 +818,43 @@ export function useKontrolState({
     []
   );
 
+  const navigateHighlightOrLive = useCallback(
+    (direction: -1 | 1) => {
+      const isHighlight =
+        presetMode === "cue" &&
+        activeCue?.templateType === "HEADLINE" &&
+        effectivePreviewFields?.contentMode === "highlight";
+
+      if (isHighlight && activeStory) {
+        const highlightCues = activeStory.graphics.filter(
+          (g) => g.templateType === "HEADLINE"
+        );
+        if (highlightCues.length > 1) {
+          const idx = highlightCues.findIndex((g) => g.id === activeCue.id);
+          const nextIdx =
+            (idx + direction + highlightCues.length) % highlightCues.length;
+          selectCue(highlightCues[nextIdx]!);
+          return;
+        }
+      }
+
+      if (direction === 1) {
+        void handleTake();
+      } else {
+        void handleClear();
+      }
+    },
+    [
+      presetMode,
+      activeCue,
+      effectivePreviewFields?.contentMode,
+      activeStory,
+      selectCue,
+      handleTake,
+      handleClear
+    ]
+  );
+
   // Capture-phase keyboard handler
   useEffect(() => {
     if (!active) return;
@@ -690,6 +882,12 @@ export function useKontrolState({
       if (e.key === " " || e.key === "Enter") {
         consume();
         void handleTake();
+      } else if (e.key === "ArrowRight") {
+        consume();
+        navigateHighlightOrLive(1);
+      } else if (e.key === "ArrowLeft") {
+        consume();
+        navigateHighlightOrLive(-1);
       } else if (k === "u") {
         consume();
         void handleUpdateLive();
@@ -762,6 +960,7 @@ export function useKontrolState({
   }, [
     active,
     handleTake,
+    navigateHighlightOrLive,
     handleUpdateLive,
     handleClear,
     handleUndoPreview,
@@ -878,6 +1077,8 @@ export function useKontrolState({
     selectCue,
     updateField,
     persistDraftIfDirty,
+    saveAnchorInline,
+    saveReporterInline,
     handleUndoPreview,
     handleResetPreview,
     toggleKicker,

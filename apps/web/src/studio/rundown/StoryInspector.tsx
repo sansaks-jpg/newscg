@@ -8,6 +8,7 @@ interface StoryInspectorProps {
   storyNumber: number;
   onAirGraphicId: string | null;
   busy: boolean;
+  onCreatePrimaryGraphic: (storyId: string) => Promise<void>;
   onSavePrimary: (
     storyId: string,
     graphic: GraphicItem,
@@ -37,6 +38,7 @@ export function StoryInspector({
   storyNumber,
   onAirGraphicId,
   busy,
+  onCreatePrimaryGraphic,
   onSavePrimary,
   onAddSot,
   onUpdateSot,
@@ -50,7 +52,9 @@ export function StoryInspector({
 
   const [mode, setMode] = useState<InspectorMode>(() => detectMode(primary));
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [sotDrafts, setSotDrafts] = useState<Record<string, { name: string; role: string }>>({});
+  const [sotDrafts, setSotDrafts] = useState<
+    Record<string, { name: string; role: string }>
+  >({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -70,10 +74,46 @@ export function StoryInspector({
     setSotDrafts(nextSot);
   }, [story?.id, primary?.id, story?.graphics.length]);
 
-  if (!story || !primary) {
+  if (!story) {
     return (
       <aside className="w-full lg:w-[360px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#252b37] bg-[#151922] flex items-center justify-center p-6 text-[12px] text-[#606a7a]">
         Pilih berita untuk menyunting detail CG dan narasumber.
+      </aside>
+    );
+  }
+
+  if (!primary) {
+    return (
+      <aside className="w-full lg:w-[360px] shrink-0 border-t lg:border-t-0 lg:border-l border-[#252b37] bg-[#151922] flex flex-col">
+        <div className="px-3.5 h-11 border-b border-[#252b37] flex items-center justify-between gap-2 shrink-0">
+          <span className="font-bold text-[13px] text-white">
+            Berita #{storyNumber}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onDeleteStory(story.id)}
+            title="Hapus berita ini"
+            className="w-7 h-7 rounded hover:bg-[#2c1417] text-[#8b95a5] hover:text-[#f87171] inline-flex items-center justify-center"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+        <div className="p-6 flex flex-col items-center text-center gap-3">
+          <div className="text-[13px] font-semibold text-white">{story.title}</div>
+          <p className="text-[12px] text-[#8b95a5] m-0">
+            Berita ini belum memiliki cue grafis CG.
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onCreatePrimaryGraphic(story.id)}
+            className="h-8 px-3.5 rounded bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[12px] font-semibold inline-flex items-center gap-1.5"
+          >
+            <Plus size={13} />
+            <span>Tambah Grafis Utama</span>
+          </button>
+        </div>
       </aside>
     );
   }
@@ -84,26 +124,40 @@ export function StoryInspector({
     nextMode: InspectorMode = mode,
     nextFields: Record<string, string> = fields
   ) => {
+    let targetTemplate: TemplateType = "HEADLINE";
+    const patched = { ...nextFields };
+
+    if (nextMode === "credits") {
+      targetTemplate = "CREDITS";
+      if (!patched.creditList?.trim()) {
+        patched.creditList = "Produser | Tim Produksi";
+      }
+      if (!patched.closingText?.trim()) {
+        patched.closingText = `PRODUKSI ${new Date().getFullYear()}`;
+      }
+    } else if (nextMode === "breaking") {
+      targetTemplate = "BREAKING";
+      if (!patched.headline?.trim()) return;
+      patched.kicker = patched.kicker || "BREAKING NEWS";
+      patched.showKicker = "true";
+    } else if (nextMode === "highlight") {
+      targetTemplate = "HEADLINE";
+      if (!patched.headline?.trim()) return;
+      patched.contentMode = "highlight";
+      patched.kicker = patched.kicker || "HIGHLIGHT";
+      patched.showKicker = "true";
+    } else {
+      targetTemplate = "HEADLINE";
+      if (!patched.headline?.trim()) return;
+      patched.contentMode = "headline";
+    }
+
     setSaving(true);
     try {
-      let targetTemplate: TemplateType = "HEADLINE";
-      const patched = { ...nextFields };
-      if (nextMode === "credits") {
-        targetTemplate = "CREDITS";
-      } else if (nextMode === "breaking") {
-        targetTemplate = "BREAKING";
-        patched.kicker = patched.kicker || "BREAKING NEWS";
-        patched.showKicker = "true";
-      } else if (nextMode === "highlight") {
-        targetTemplate = "HEADLINE";
-        patched.contentMode = "highlight";
-        patched.kicker = patched.kicker || "HIGHLIGHT";
-        patched.showKicker = "true";
-      } else {
-        targetTemplate = "HEADLINE";
-        patched.contentMode = "headline";
-      }
-      const nextTitle = patched.headline?.trim() || story.title;
+      const nextTitle =
+        nextMode === "credits"
+          ? patched.closingText?.trim() || story.title
+          : patched.headline?.trim() || story.title;
       await onSavePrimary(story.id, primary, nextTitle, targetTemplate, patched);
     } finally {
       setSaving(false);
@@ -112,8 +166,17 @@ export function StoryInspector({
 
   const handleModeChange = (nextMode: InspectorMode) => {
     if (isPrimaryOnAir && nextMode !== mode) return;
+    const nextFields = { ...fields };
+    if (nextMode === "credits" && !nextFields.creditList?.trim()) {
+      nextFields.creditList = "Produser | Tim Produksi";
+      nextFields.closingText =
+        nextFields.closingText || `PRODUKSI ${new Date().getFullYear()}`;
+    } else if (nextMode !== "credits" && !nextFields.headline?.trim()) {
+      nextFields.headline = story.title || "BERITA UTAMA";
+    }
     setMode(nextMode);
-    void persistPrimary(nextMode, fields);
+    setFields(nextFields);
+    void persistPrimary(nextMode, nextFields);
   };
 
   const modeButtons: ReadonlyArray<{ id: InspectorMode; label: string }> = [
@@ -168,21 +231,73 @@ export function StoryInspector({
         </div>
 
         {/* Core Fields */}
-        <div>
-          <label className="block text-[11px] text-[#8b95a5] mb-1">
-            {mode === "credits" ? "Judul / Slide Penutup" : "Headline"}
-          </label>
-          <input
-            value={fields.headline ?? ""}
-            onChange={(e) => setFields((f) => ({ ...f, headline: e.target.value }))}
-            onBlur={() => void persistPrimary()}
-            placeholder={mode === "credits" ? "PRODUKSI 2026" : "Judul utama berita..."}
-            className="sc-input font-semibold"
-          />
-        </div>
-
-        {mode !== "credits" && (
+        {mode === "credits" ? (
           <>
+            <div>
+              <label className="block text-[11px] text-[#8b95a5] mb-1">
+                Daftar Kredit (Peran | Nama per baris)
+              </label>
+              <textarea
+                rows={4}
+                value={fields.creditList ?? ""}
+                onChange={(e) =>
+                  setFields((f) => ({ ...f, creditList: e.target.value }))
+                }
+                onBlur={() => void persistPrimary()}
+                placeholder={"Produser | Budi Santoso\nKameramen | Andi Wijaya"}
+                className="sc-input font-mono text-[12px]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Slide Penutup
+                </label>
+                <input
+                  value={fields.closingText ?? ""}
+                  onChange={(e) =>
+                    setFields((f) => ({ ...f, closingText: e.target.value }))
+                  }
+                  onBlur={() => void persistPrimary()}
+                  placeholder="PRODUKSI 2026"
+                  className="sc-input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Durasi Total (detik)
+                </label>
+                <input
+                  value={fields.totalDuration ?? ""}
+                  onChange={(e) =>
+                    setFields((f) => ({ ...f, totalDuration: e.target.value }))
+                  }
+                  onBlur={() => void persistPrimary()}
+                  placeholder="30"
+                  className="sc-input"
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <div>
+              <label className="block text-[11px] text-[#8b95a5] mb-1">
+                Headline
+              </label>
+              <input
+                value={fields.headline ?? ""}
+                onChange={(e) =>
+                  setFields((f) => ({ ...f, headline: e.target.value }))
+                }
+                onBlur={() => void persistPrimary()}
+                placeholder="Judul utama berita..."
+                className="sc-input font-semibold"
+              />
+            </div>
+
             <div>
               <label className="block text-[11px] text-[#8b95a5] mb-1">
                 Detail / Subline
@@ -200,7 +315,9 @@ export function StoryInspector({
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] text-[#8b95a5] mb-1">Lokasi</label>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Lokasi
+                </label>
                 <input
                   value={fields.location ?? ""}
                   onChange={(e) =>
@@ -286,13 +403,14 @@ export function StoryInspector({
                           [sot.id]: { ...draft, name: e.target.value }
                         }))
                       }
-                      onBlur={() =>
+                      onBlur={() => {
+                        if (!draft.name.trim()) return;
                         void onUpdateSot(sot, {
                           ...sot.draftFields,
                           name: draft.name,
                           role: draft.role
-                        })
-                      }
+                        });
+                      }}
                       placeholder="Nama narasumber..."
                       className="sc-input text-[12px] font-semibold"
                     />
@@ -304,13 +422,14 @@ export function StoryInspector({
                           [sot.id]: { ...draft, role: e.target.value }
                         }))
                       }
-                      onBlur={() =>
+                      onBlur={() => {
+                        if (!draft.name.trim()) return;
                         void onUpdateSot(sot, {
                           ...sot.draftFields,
                           name: draft.name,
                           role: draft.role
-                        })
-                      }
+                        });
+                      }}
                       placeholder="Jabatan / Keterangan..."
                       className="sc-input text-[12px]"
                     />

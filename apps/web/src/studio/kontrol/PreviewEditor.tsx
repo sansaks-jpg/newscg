@@ -1,4 +1,5 @@
-import { RotateCcw } from "lucide-react";
+import { useEffect, useState } from "react";
+import { RotateCcw, Save } from "lucide-react";
 import type { GraphicItem, NewsAnchorDefaults, ReporterDefaults } from "@newscg/shared";
 
 interface PreviewEditorProps {
@@ -19,6 +20,8 @@ interface PreviewEditorProps {
   onReset: () => void;
   onUpdateField: (key: string, value: string) => void;
   onBlurPersist: () => void;
+  onSaveAnchor: (next: NewsAnchorDefaults) => Promise<void>;
+  onSaveReporter: (next: ReporterDefaults) => Promise<void>;
   onToggleDetail: () => void;
   onToggleKicker: () => void;
   onToggleLocation: () => void;
@@ -42,10 +45,24 @@ export function PreviewEditor({
   onReset,
   onUpdateField,
   onBlurPersist,
+  onSaveAnchor,
+  onSaveReporter,
   onToggleDetail,
   onToggleKicker,
   onToggleLocation
 }: PreviewEditorProps) {
+  const [anchorDraft, setAnchorDraft] = useState<NewsAnchorDefaults>(anchorDefaults);
+  const [reporterDraft, setReporterDraft] = useState<ReporterDefaults>(reporterDefaults);
+  const [savingTalent, setSavingTalent] = useState(false);
+
+  useEffect(() => {
+    setAnchorDraft(anchorDefaults);
+  }, [anchorDefaults]);
+
+  useEffect(() => {
+    setReporterDraft(reporterDefaults);
+  }, [reporterDefaults]);
+
   const modeTabs = [
     {
       id: "headline",
@@ -101,7 +118,7 @@ export function PreviewEditor({
 
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
         {/* Clean segmented mode bar */}
-        <div className="grid grid-cols-4 bg-[#0b0e14] border border-[#252b37] rounded p-0.5 gap-0.5">
+        <div className="grid grid-cols-4 bg-[#0b0e14] border border-[#252b37] rounded p-0.5 gap-0.5 shrink-0">
           {modeTabs.map((m) => (
             <button
               key={m.id}
@@ -118,35 +135,178 @@ export function PreviewEditor({
           ))}
         </div>
 
-        {presetMode !== "cue" ? (
-          <div className="p-3.5 rounded bg-[#0e1117] border border-[#252b37]">
-            <div className="text-[11px] uppercase tracking-wider text-[#606a7a] font-semibold mb-1">
-              {presetMode === "anchor" ? "Preset News Anchor (P)" : "Preset Reporter Lapangan (O)"}
+        {presetMode === "anchor" ? (
+          <div className="flex flex-col gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Nama News Anchor *
+                </label>
+                <input
+                  value={anchorDraft.name}
+                  onChange={(e) =>
+                    setAnchorDraft((a) => ({ ...a, name: e.target.value }))
+                  }
+                  placeholder="Nama pembawa berita..."
+                  className="sc-input font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">Jabatan</label>
+                <input
+                  value={anchorDraft.role}
+                  onChange={(e) =>
+                    setAnchorDraft((a) => ({ ...a, role: e.target.value }))
+                  }
+                  placeholder="News Anchor"
+                  className="sc-input"
+                />
+              </div>
             </div>
-            <div className="text-[14px] font-bold text-white">
-              {presetMode === "anchor"
-                ? anchorDefaults.name || "(Nama Anchor belum diatur)"
-                : reporterDefaults.name || "(Nama Reporter belum diatur)"}
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-[#606a7a]">
+                {anchorDraft.name.trim()
+                  ? "Tekan Simpan lalu Space untuk TAKE ke Program."
+                  : "Isi nama Anchor terlebih dahulu sebelum TAKE."}
+              </span>
+              <button
+                type="button"
+                disabled={savingTalent}
+                onClick={async () => {
+                  setSavingTalent(true);
+                  try {
+                    await onSaveAnchor(anchorDraft);
+                  } finally {
+                    setSavingTalent(false);
+                  }
+                }}
+                className="h-7 px-3 rounded bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[11.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Save size={12} />
+                <span>{savingTalent ? "Menyimpan..." : "Simpan Anchor"}</span>
+              </button>
             </div>
-            <div className="text-[12px] text-[#8b95a5] mt-0.5">
-              {presetMode === "anchor"
-                ? anchorDefaults.role
-                : `${reporterDefaults.role}${reporterDefaults.location ? ` · ${reporterDefaults.location}` : ""}`}
+          </div>
+        ) : presetMode === "reporter" ? (
+          <div className="flex flex-col gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Nama Reporter *
+                </label>
+                <input
+                  value={reporterDraft.name}
+                  onChange={(e) =>
+                    setReporterDraft((r) => ({ ...r, name: e.target.value }))
+                  }
+                  placeholder="Nama reporter..."
+                  className="sc-input font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">Jabatan</label>
+                <input
+                  value={reporterDraft.role}
+                  onChange={(e) =>
+                    setReporterDraft((r) => ({ ...r, role: e.target.value }))
+                  }
+                  placeholder="Reporter Lapangan"
+                  className="sc-input"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">Lokasi</label>
+                <input
+                  value={reporterDraft.location}
+                  onChange={(e) =>
+                    setReporterDraft((r) => ({ ...r, location: e.target.value }))
+                  }
+                  placeholder="Jakarta"
+                  className="sc-input"
+                />
+              </div>
             </div>
-            <div className="text-[11px] text-[#606a7a] mt-2">
-              Tekan <span className="sc-mono text-[#cbd5e1]">Space</span> untuk TAKE langsung ke Program, atau ubah nama default di tab Pengaturan.
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <span className="text-[11px] text-[#606a7a]">
+                {reporterDraft.name.trim()
+                  ? "Tekan Simpan lalu Space untuk TAKE ke Program."
+                  : "Isi nama Reporter terlebih dahulu sebelum TAKE."}
+              </span>
+              <button
+                type="button"
+                disabled={savingTalent}
+                onClick={async () => {
+                  setSavingTalent(true);
+                  try {
+                    await onSaveReporter(reporterDraft);
+                  } finally {
+                    setSavingTalent(false);
+                  }
+                }}
+                className="h-7 px-3 rounded bg-[#2563eb] hover:bg-[#1d4ed8] text-white text-[11.5px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+              >
+                <Save size={12} />
+                <span>{savingTalent ? "Menyimpan..." : "Simpan Reporter"}</span>
+              </button>
             </div>
           </div>
         ) : !activeCue ? (
           <div className="text-[12px] text-[#606a7a] p-6 text-center">
             Pilih berita di daftar kiri untuk mulai menyunting Preview.
           </div>
+        ) : activeCue.templateType === "CREDITS" ? (
+          <div className="flex flex-col gap-2.5">
+            <div>
+              <label className="block text-[11px] text-[#8b95a5] mb-1">
+                Daftar Kredit (format: Peran | Nama per baris)
+              </label>
+              <textarea
+                rows={4}
+                value={stagedFields.creditList ?? ""}
+                onChange={(e) => onUpdateField("creditList", e.target.value)}
+                onBlur={onBlurPersist}
+                placeholder={"Produser | Budi Santoso\nKameramen | Andi Wijaya"}
+                className="sc-input font-mono text-[12px]"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Slide Penutup
+                </label>
+                <input
+                  value={stagedFields.closingText ?? ""}
+                  onChange={(e) => onUpdateField("closingText", e.target.value)}
+                  onBlur={onBlurPersist}
+                  placeholder="PRODUKSI 2026"
+                  className="sc-input"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-[#8b95a5] mb-1">
+                  Total Durasi (detik)
+                </label>
+                <input
+                  value={stagedFields.totalDuration ?? ""}
+                  onChange={(e) => onUpdateField("totalDuration", e.target.value)}
+                  onBlur={onBlurPersist}
+                  placeholder="30"
+                  className="sc-input"
+                />
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="flex flex-col gap-2.5">
-            {(activeCue.templateType === "SOT" || activeCue.templateType === "REPORTER") && (
+            {(activeCue.templateType === "SOT" ||
+              activeCue.templateType === "REPORTER") && (
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-[11px] text-[#8b95a5] mb-1">Nama Narasumber</label>
+                  <label className="block text-[11px] text-[#8b95a5] mb-1">
+                    Nama Narasumber
+                  </label>
                   <input
                     value={stagedFields.name ?? ""}
                     onChange={(e) => onUpdateField("name", e.target.value)}
@@ -156,7 +316,9 @@ export function PreviewEditor({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-[#8b95a5] mb-1">Jabatan / Keterangan</label>
+                  <label className="block text-[11px] text-[#8b95a5] mb-1">
+                    Jabatan / Keterangan
+                  </label>
                   <input
                     value={stagedFields.role ?? ""}
                     onChange={(e) => onUpdateField("role", e.target.value)}
