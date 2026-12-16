@@ -157,8 +157,8 @@ export function initWebMcp(options: WebMcpOptions): WebMcpContext {
         properties: {
           broadcastTemplate: {
             type: "string",
-            enum: ["cnn", "liputan7", "bcc"],
-            description: "Pilihan template siaran: cnn (CNN/Studio), liputan7 (Liputan7/HOC TV), atau bcc (BCC News)"
+            enum: ["cnn", "liputan7", "bcc", "radar-berita"],
+            description: "Pilihan template siaran: cnn (CNN/Studio), liputan7 (Liputan7/HOC TV), bcc (BCC News), atau radar-berita (Radar Berita)"
           },
           showLogo: { type: "boolean", description: "Tampilkan atau sembunyikan kotak logo" },
           showLiveBadge: { type: "boolean", description: "Tampilkan atau sembunyikan badge LIVE" },

@@ -5,7 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AppSettings, GraphicItem, HeadlineDefaults, MasterOverlayState, NewsAnchorDefaults, ReporterDefaults, Rundown, RundownItem, WeatherForecast } from "@newscg/shared";
 import { defaultNewsAnchorDefaults, defaultReporterDefaults, newsAnchorDefaultsPatchSchema, newsAnchorDefaultsSchema, reporterDefaultsPatchSchema, reporterDefaultsSchema } from "@newscg/shared";
-import { appSettingsSchema, defaultAppSettings, defaultHeadlineDefaults, defaultMasterOverlayState, emptyRundownTicker, rundownBroadcastSchema, rundownTickerSchema, getRundownTickerSpeed, headlineDefaultsPatchSchema, headlineDefaultsSchema, masterOverlaySchema, normalizeHeadlineTopicFields, settingsPatchSchema } from "@newscg/shared";
+import { appSettingsSchema, defaultAppSettings, defaultHeadlineDefaults, defaultMasterOverlayState, usesGlobalTickerTemplate, emptyRundownTicker, rundownBroadcastSchema, rundownTickerSchema, getRundownTickerSpeed, headlineDefaultsPatchSchema, headlineDefaultsSchema, masterOverlaySchema, normalizeHeadlineTopicFields, settingsPatchSchema } from "@newscg/shared";
 import type { ZodType } from "zod";
 
 const serverRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -301,7 +301,7 @@ export const saveMasterAndClearOnAir = db.transaction((patch: Partial<MasterOver
 
 export function getMasterOverlay(): MasterOverlayState {
   const master = masterOverlaySchema.parse({ ...defaultMasterOverlayState, ...readValidatedSettingsFields("master_overlay", masterOverlaySchema.shape) });
-  if (master.broadcastTemplate === "bcc") {
+  if (usesGlobalTickerTemplate(master.broadcastTemplate)) {
     return master;
   }
   const tickerOwnerExists = master.tickerRundownId && db.prepare("SELECT 1 FROM rundowns WHERE id=?").get(master.tickerRundownId);
@@ -339,7 +339,7 @@ export const saveProgramWithTicker = db.transaction((graphic: GraphicItem, field
   markGraphicPushed(graphic.id, fields);
   saveOnAir(graphic.id, "web-overlay", 1, fields, "confirmed");
   const currentMaster = getMasterOverlay();
-  if (currentMaster.broadcastTemplate === "bcc") {
+  if (usesGlobalTickerTemplate(currentMaster.broadcastTemplate)) {
     return currentMaster;
   }
   return saveMasterOverlay(rundownTickerSnapshot(item.rundownId));

@@ -3,7 +3,7 @@ try { dns.setDefaultResultOrder("ipv4first"); } catch {}
 
 import "dotenv/config";
 import express from "express";
-import { actionLogLimitSchema, bccMasterOverlayPatchSchema, broadcastLogoMimeTypeSchema, broadcastLogoUploadSpec, liveStageInputSchema, storySaveInputSchema, masterOverlayPatchSchema, livePrepareInputSchema, liveTakeInputSchema, liveUpdateInputSchema, liveVariantInputSchema, liveClearInputSchema, liveClearAllInputSchema, rundownReorderInputSchema, rundownImportInputSchema } from "@newscg/shared";
+import { actionLogLimitSchema, bccMasterOverlayPatchSchema, usesGlobalTickerTemplate, broadcastLogoMimeTypeSchema, broadcastLogoUploadSpec, liveStageInputSchema, storySaveInputSchema, masterOverlayPatchSchema, livePrepareInputSchema, liveTakeInputSchema, liveUpdateInputSchema, liveVariantInputSchema, liveClearInputSchema, liveClearAllInputSchema, rundownReorderInputSchema, rundownImportInputSchema } from "@newscg/shared";
 import { saveStory } from "./db.js";
 import { setStage } from "./live.js";
 import cors from "cors";
@@ -261,11 +261,11 @@ app.post("/api/live/ticker", asyncRoute(async (req:any,res:any) => {
 }));
 app.patch("/api/live/master", asyncRoute(async (req:any, res:any) => {
   const current = getMasterOverlay();
-  const isBcc = req.body?.broadcastTemplate === "bcc" || (!req.body?.broadcastTemplate && current.broadcastTemplate === "bcc");
-  const schema = isBcc ? bccMasterOverlayPatchSchema : masterOverlayPatchSchema;
+  const hasGlobalTicker = usesGlobalTickerTemplate(req.body?.broadcastTemplate ?? current.broadcastTemplate);
+  const schema = hasGlobalTicker ? bccMasterOverlayPatchSchema : masterOverlayPatchSchema;
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    const error = isBcc ? "Pengaturan master BCC tidak valid." : "Pengaturan master tidak valid. Teks dan kecepatan ticker diatur melalui rundown.";
+    const error = hasGlobalTicker ? "Pengaturan master template tidak valid." : "Pengaturan master tidak valid. Teks dan kecepatan ticker diatur melalui rundown.";
     return res.status(400).json({ error, details: parsed.error.issues });
   }
   return res.json(await updateMasterState(parsed.data));

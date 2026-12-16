@@ -1,0 +1,591 @@
+/* =====================================================================
+   RADAR BERITA BROADCAST TEMPLATE
+   Palet resmi: Deep Blue (#0B2D7A), Deep Red (#8F101C), Dark Navy (#0A1028).
+   Geometri, susunan, dan animasi diadaptasi dari paket CNN / BCC News.
+   ===================================================================== */
+
+:root {
+  --radar-deep-blue: #0B2D7A;
+  --radar-deep-red: #8F101C;
+  --radar-dark-navy: #0A1028;
+  --radar-surface: #EEF2FA;
+  --radar-text-light: #FFFFFF;
+  --radar-text-dark: #0A1028;
+  --radar-logo-width: 224px;
+}
+
+/* 1. Lower Third Container */
+.radar-berita-template.cg-lower-third {
+  position: absolute;
+  left: 70px;
+  right: 70px;
+  bottom: 30px;
+  min-height: 208px;
+  padding-bottom: 62px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: none;
+  filter: none;
+}
+
+/* 2. Content Layer Container (Logo di kiri, Bar di kanan) */
+.radar-berita-template .cg-content-layer {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  width: 100%;
+}
+
+/* 3. Logo Box di Kiri (Dark Navy agar logo Radar Berita kontras penuh) */
+.radar-berita-template .cg-logo-box-left {
+  position: relative;
+  overflow: hidden;
+  width: var(--radar-logo-width);
+  min-width: var(--radar-logo-width);
+  height: 188px;
+  background: var(--radar-dark-navy);
+  border-right: 4px solid var(--radar-deep-red);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 16px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  z-index: 5;
+  animation: radar-brand-in 420ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .cg-logo-box-left.cg-layer-out {
+  animation: radar-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
+}
+
+/* Spacer transparan di content layer agar bar headline pas berdampingan dengan logo master */
+.radar-berita-template .cg-logo-space {
+  width: var(--radar-logo-width);
+  min-width: var(--radar-logo-width);
+  height: 188px;
+  flex-shrink: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.radar-berita-template .radar-brand-logo-img {
+  width: 100%;
+  max-width: 192px;
+  max-height: 146px;
+  object-fit: contain;
+}
+
+.radar-berita-template .radar-brand-logo-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  text-align: center;
+}
+
+.radar-berita-template .radar-logo-head {
+  font-family: "Arial Black", Impact, "Roboto Condensed", Arial, sans-serif;
+  font-size: 56px;
+  line-height: 0.95;
+  font-weight: 900;
+  letter-spacing: -1px;
+  color: #FFFFFF;
+}
+
+.radar-berita-template .radar-logo-sub {
+  font-family: "Arial Black", Impact, "Roboto Condensed", Arial, sans-serif;
+  font-size: 36px;
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+  color: #FFFFFF;
+  background: var(--radar-deep-red);
+  padding: 4px 10px;
+  margin-top: 6px;
+}
+
+/* 4. Main Content Wrapper (Menempel di samping logo box) */
+.radar-berita-template .cg-main-wrapper {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+/* 5. Kicker Tab di Atas Bar Judul (Deep Red) */
+.radar-berita-template .cg-kicker-tab {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  max-width: calc(100% - 100px);
+  min-width: 0;
+  height: 52px;
+  padding: 0 32px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--radar-deep-red);
+  color: #ffffff;
+  font: italic 700 34px/1.1 Arial, Helvetica, sans-serif;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+  z-index: 2;
+  animation: radar-panel-in 400ms 100ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .cg-kicker-tab.cg-kicker-out {
+  animation: radar-panel-out 280ms 70ms ease-in both;
+}
+
+.radar-berita-template.breaking .cg-kicker-tab {
+  background: #B91322;
+}
+
+/* 6. Bar Judul Deep Blue (Upper Headline Plate) */
+.radar-berita-template .cg-headline-plate {
+  position: relative;
+  height: 106px;
+  background: var(--radar-deep-blue);
+  color: var(--radar-text-light);
+  display: flex;
+  align-items: center;
+  padding: 6px 38px 6px 32px;
+  box-sizing: border-box;
+  border-right: 10px solid var(--radar-deep-red);
+  animation: radar-panel-in var(--panel-in, 520ms) cubic-bezier(.16,1,.3,1) both;
+  transition: height 260ms cubic-bezier(.16,1,.3,1);
+}
+
+.radar-berita-template .cg-headline-plate.single-layout {
+  height: 188px;
+}
+
+.radar-berita-template .cg-headline-row,
+.radar-berita-template .cg-headline-row-single,
+.radar-berita-template .cg-presenter-row,
+.radar-berita-template .cg-paragraph-row {
+  font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -1px;
+  color: #ffffff;
+  text-transform: uppercase;
+  width: 100%;
+  animation: radar-text-in 360ms 160ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .cg-headline-row-single {
+  font-size: 72px;
+}
+
+/* 7. Bar Subline / Narasumber (Lower Plate) */
+.radar-berita-template .cg-subline-plate {
+  height: 82px;
+  background: var(--radar-surface);
+  color: var(--radar-text-dark);
+  display: flex;
+  align-items: center;
+  padding: 4px 38px 4px 32px;
+  box-sizing: border-box;
+  border-right: 10px solid var(--radar-dark-navy);
+  animation: radar-panel-in var(--panel-in, 520ms) cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .cg-subline-plate.cg-detail-out {
+  animation: radar-panel-out var(--cg-detailOutMs, 220ms) cubic-bezier(.7,0,.84,0) both;
+}
+
+.radar-berita-template .cg-subline-row,
+.radar-berita-template .cg-social-row,
+.radar-berita-template .cg-sot-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--radar-text-dark);
+  animation: radar-text-in 340ms 240ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .cg-subline-plate.cg-detail-out .cg-subline-row,
+.radar-berita-template .cg-subline-plate.cg-detail-out .cg-social-row,
+.radar-berita-template .cg-subline-plate.cg-detail-out .cg-sot-name-row,
+.radar-berita-template .cg-subline-row.cg-detail-out,
+.radar-berita-template .cg-social-row.cg-detail-out,
+.radar-berita-template .cg-sot-name-row.cg-detail-out {
+  animation: radar-text-out var(--cg-detailOutMs, 180ms) ease-in both;
+}
+
+.radar-berita-template .cg-sot-divider {
+  width: 3px;
+  min-width: 3px;
+  height: 32px;
+  background: var(--radar-deep-red);
+  margin: 0 4px;
+}
+
+.radar-berita-template .cg-sot-role-text {
+  font-weight: 400;
+  color: #1D2A4D;
+}
+
+/* 8. Location Tag di Pojok Kiri Atas (Deep Red) */
+.radar-berita-template.cg-location-tag {
+  position: absolute;
+  top: 76px;
+  left: 70px;
+  max-width: 1400px;
+  padding: 8px 30px;
+  font: italic 700 32px/1.2 Arial, Helvetica, sans-serif;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  background: var(--radar-deep-red);
+  color: #ffffff;
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
+  animation: radar-panel-in 360ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template.cg-location-tag.cg-exit {
+  animation: radar-panel-out 320ms ease-in both !important;
+}
+
+/* 9. Ticker Bar Bawah (Dark Navy + Clock Deep Red/Navy accent) */
+.radar-berita-template .cg-ticker-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  background: var(--radar-dark-navy);
+  color: #ffffff;
+  border-top: 2px solid var(--radar-deep-blue);
+  opacity: 1 !important;
+  z-index: 10;
+}
+
+.radar-berita-template .cg-ticker-track {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  will-change: transform;
+  animation: none !important;
+}
+
+.radar-berita-template .cg-ticker-segment {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.radar-berita-template .cg-ticker-copy {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0 18px;
+}
+
+.radar-berita-template .cg-ticker-content {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0;
+}
+
+.radar-berita-template .cg-ticker-text {
+  display: inline-block;
+  white-space: nowrap;
+  font: 400 34px/1.1 "Arial Narrow", Arial, sans-serif;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+
+.radar-berita-template .cg-ticker-bullet {
+  color: var(--radar-deep-red);
+  font-size: 15px;
+  margin-left: 20px;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.radar-berita-template .cg-ticker-clock {
+  width: var(--radar-logo-width);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--radar-deep-red);
+  color: #ffffff;
+  font: 700 36px/1 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+  z-index: 2;
+}
+
+/* 10. Exit Animations (Identik dengan BCC / CNN) */
+.radar-berita-template .cg-content-layer.cg-exit {
+  animation: none !important;
+}
+
+.radar-berita-template .cg-exit .cg-headline-plate,
+.radar-berita-template .cg-exit .cg-subline-plate {
+  animation: radar-panel-out var(--panel-out, 360ms) var(--panel-out-delay, 140ms) cubic-bezier(.7,0,.84,0) both;
+}
+
+.radar-berita-template .cg-exit .cg-kicker-tab {
+  animation: radar-panel-out 280ms 70ms ease-in both;
+}
+
+.radar-berita-template .cg-exit .cg-headline-row,
+.radar-berita-template .cg-exit .cg-headline-row-single,
+.radar-berita-template .cg-exit .cg-presenter-row,
+.radar-berita-template .cg-exit .cg-paragraph-row,
+.radar-berita-template .cg-exit .cg-subline-row,
+.radar-berita-template .cg-exit .cg-social-row,
+.radar-berita-template .cg-exit .cg-sot-name-row {
+  animation: radar-text-out 160ms ease-in both;
+}
+
+.radar-berita-template .cg-ticker-bar.cg-ticker-in {
+  animation: radar-bar-in 480ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .cg-ticker-bar.cg-ticker-out {
+  animation: radar-bar-out 480ms cubic-bezier(.65,0,.8,.2) both;
+}
+
+@keyframes radar-panel-in {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes radar-panel-out {
+  from { clip-path: inset(0); }
+  to { clip-path: inset(0 100% 0 0); }
+}
+
+@keyframes radar-text-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes radar-text-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes radar-brand-in {
+  from { clip-path: inset(100% 0 0); transform: translateY(12px); opacity: 0; }
+  to { clip-path: inset(0); transform: translateY(0); opacity: 1; }
+}
+
+@keyframes radar-brand-out {
+  from { clip-path: inset(0); transform: translateY(0); opacity: 1; }
+  to { clip-path: inset(100% 0 0); transform: translateY(12px); opacity: 0; }
+}
+
+@keyframes radar-bar-in {
+  from { clip-path: inset(0 100% 0 0); transform: translateY(8px); }
+  to { clip-path: inset(0); transform: translateY(0); }
+}
+
+@keyframes radar-bar-out {
+  from { clip-path: inset(0); transform: translateY(0); }
+  to { clip-path: inset(0 0 0 100%); transform: translateY(8px); }
+}
+
+/* 11. Standalone / Persistent Master (Logo kiri & Live badge selalu stabil) */
+.radar-berita-template .cg-standalone-master-wrap {
+  position: absolute;
+  left: 0;
+  bottom: 62px;
+  width: var(--radar-logo-width);
+  min-height: 188px;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.radar-berita-template .radar-live-badge {
+  width: var(--radar-logo-width);
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--radar-deep-red);
+  color: #ffffff;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  z-index: 6;
+  box-sizing: border-box;
+}
+
+.radar-berita-template .radar-live-badge .live-dot {
+  width: 8px;
+  height: 8px;
+  background: #ffffff;
+  border-radius: 50%;
+  display: inline-block;
+  animation: radar-pulse-dot 1s infinite;
+}
+
+.radar-berita-template .radar-live-badge.cg-layer-in {
+  animation: radar-brand-in 420ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.radar-berita-template .radar-live-badge.cg-layer-out {
+  animation: radar-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
+}
+
+.cg-all-exit .radar-berita-template .radar-live-badge {
+  animation: radar-brand-out 420ms both;
+}
+
+@keyframes radar-pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: .45; transform: scale(.85); }
+}
+
+.radar-berita-template.no-ticker .cg-standalone-master-wrap {
+  bottom: 0;
+}
+
+.cg-all-exit .radar-berita-template .cg-standalone-master-wrap,
+.cg-all-exit .radar-berita-template .cg-ticker-bar {
+  animation: radar-text-out 360ms 100ms ease-in both;
+}
+
+/* 12. Ghost elements */
+.radar-berita-template.cg-location-tag.cg-ghost-element,
+.radar-berita-template .cg-kicker-tab.cg-ghost-element {
+  background: rgba(143, 16, 28, 0.72) !important;
+  border: 2px dashed rgba(238, 242, 250, 0.75) !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+  animation: none !important;
+}
+
+.radar-berita-template .cg-subline-plate.cg-ghost-element {
+  opacity: 0.6;
+  border-top: 2px dashed rgba(11, 45, 122, 0.5) !important;
+}
+
+/* 13. Weather Morphing in Radar Berita Logo Box */
+.radar-berita-template .radar-logo-face {
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  transition: transform 700ms cubic-bezier(.22,1,.36,1);
+}
+
+.radar-berita-template .radar-weather-active .radar-logo-face {
+  transform: translateY(-22px);
+}
+
+.radar-berita-template .radar-weather-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48px;
+  background: linear-gradient(135deg, var(--radar-deep-blue), var(--radar-deep-red));
+  color: #fff;
+  overflow: hidden;
+  animation: radar-brand-in 700ms cubic-bezier(.45,0,.25,1) both;
+}
+
+.radar-berita-template .cg-weather-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 10px;
+}
+
+.radar-berita-template .cg-weather-place {
+  flex: 1;
+  min-width: 0;
+}
+
+.radar-berita-template .cg-weather-city {
+  font: 700 17px/22px Arial, sans-serif;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.radar-berita-template .cg-weather-symbol {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+
+.radar-berita-template .cg-weather-temperature {
+  font: 700 17px/20px Arial, sans-serif;
+  white-space: nowrap;
+  color: #FFFFFF;
+}
+
+.radar-berita-template .radar-weather-strip.cg-weather-out {
+  animation: radar-weather-out 300ms ease-in both;
+}
+
+@keyframes radar-weather-out {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(100%); opacity: 0; }
+}
+
+/* 14. Credit Title (Radar Berita) */
+.radar-credits.cg-credit-box {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.radar-credits .cg-credit-role-row {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--radar-surface);
+}
+
+.radar-credits .cg-credit-name-row {
+  font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+  font-size: 70px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -1px;
+  color: #ffffff;
+  text-transform: uppercase;
+}

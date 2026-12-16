@@ -12,7 +12,7 @@ export type ConnectionStatus = "CONNECTED" | "STANDALONE";
 
 
 
-export const broadcastTemplateIds = ["cnn", "liputan7", "bcc"] as const;
+export const broadcastTemplateIds = ["cnn", "liputan7", "bcc", "radar-berita"] as const;
 
 export type BroadcastTemplateId = (typeof broadcastTemplateIds)[number];
 
@@ -24,7 +24,9 @@ export const broadcastTemplates = {
 
   liputan7: { label: "Liputan7 · HOC TV", description: "CG anchor, headline, lokasi, detail, dua logo, dan cuaca otomatis BMKG." },
 
-  bcc: { label: "BCC News", description: "Susunan dan animasi CNN dengan warna marun, oranye, krem, dan logo BCC News." }
+  bcc: { label: "BCC News", description: "Susunan dan animasi CNN dengan warna marun, oranye, krem, dan logo BCC News." },
+
+  "radar-berita": { label: "Radar Berita", description: "Susunan dan animasi standar NewsCG dengan warna deep blue, deep red, dark navy, dan logo Radar Berita." }
 
 } as const;
 
@@ -45,6 +47,22 @@ export const bccPalette = {
   textLight: "#FFFFFF",
 
   textDark: "#1A1A1A"
+
+} as const;
+
+export const radarBeritaPalette = {
+
+  deepBlue: "#0B2D7A",
+
+  deepRed: "#8F101C",
+
+  darkNavy: "#0A1028",
+
+  surface: "#EEF2FA",
+
+  textLight: "#FFFFFF",
+
+  textDark: "#0A1028"
 
 } as const;
 
@@ -1000,8 +1018,12 @@ export const bccMasterOverlayPatchSchema = masterOverlaySchema.omit({ tickerRund
   .refine(data => Object.keys(data).length > 0, "Minimal satu field master yang dikenal harus diisi")
   .meta({ minProperties: 1 });
 
+export function usesGlobalTickerTemplate(template?: BroadcastTemplateId | null): boolean {
+  return template === "bcc" || template === "radar-berita";
+}
+
 export function masterControlPatch(master: MasterOverlayState) {
-  if (master.broadcastTemplate === "bcc") {
+  if (usesGlobalTickerTemplate(master.broadcastTemplate)) {
     return bccMasterOverlayPatchSchema.parse(Object.fromEntries(Object.entries(master).filter(([key]) => key in bccMasterOverlayPatchSchema.shape)));
   }
   return masterOverlayPatchSchema.parse(Object.fromEntries(Object.entries(master).filter(([key]) => key in masterOverlayPatchSchema.shape)));
@@ -1035,11 +1057,21 @@ export function selectBroadcastTemplate(master: MasterOverlayState, broadcastTem
 
     ...(broadcastTemplate === "bcc" ? {
 
-      brandText: (master.brandText === "CNNINDONESIA.COM" || master.brandText === "NEWS UPDATE" || !master.brandText) ? "BCCNEWS.ID" : master.brandText,
-      logoText: (master.logoText === "CNN" || master.logoText === "NEWS" || !master.logoText) ? "BCC" : master.logoText,
+      brandText: (master.brandText === "CNNINDONESIA.COM" || master.brandText === "NEWS UPDATE" || master.brandText === "RADARBERITA.ID" || !master.brandText) ? "BCCNEWS.ID" : master.brandText,
+      logoText: (master.logoText === "CNN" || master.logoText === "NEWS" || master.logoText === "RADAR" || !master.logoText) ? "BCC" : master.logoText,
       logoSub: (master.logoSub === "Indonesia" || master.logoSub === "BERITA" || !master.logoSub) ? "NEWS" : master.logoSub,
       showTicker: true,
       tickerText: master.tickerText?.trim() ? master.tickerText : "INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS",
+      tickerSpeed: master.tickerSpeed ?? 85
+    } : {}),
+
+    ...(broadcastTemplate === "radar-berita" ? {
+
+      brandText: (master.brandText === "CNNINDONESIA.COM" || master.brandText === "NEWS UPDATE" || master.brandText === "BCCNEWS.ID" || !master.brandText) ? "RADARBERITA.ID" : master.brandText,
+      logoText: (master.logoText === "CNN" || master.logoText === "NEWS" || master.logoText === "BCC" || !master.logoText) ? "RADAR" : master.logoText,
+      logoSub: (master.logoSub === "Indonesia" || master.logoSub === "NEWS" || !master.logoSub) ? "BERITA" : master.logoSub,
+      showTicker: true,
+      tickerText: master.tickerText?.trim() ? master.tickerText : "INFORMASI TERKINI • SIARAN LANGSUNG • RADAR BERITA",
       tickerSpeed: master.tickerSpeed ?? 85
     } : {})
 

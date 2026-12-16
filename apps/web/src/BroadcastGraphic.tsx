@@ -7,6 +7,7 @@ import { useLayerPresence } from "./useLayerPresence";
 import { AutoSquishText } from "./AutoSquishText";
 import { Liputan7Graphic } from "./Liputan7Graphic";
 import { BccGraphic } from "./BccGraphic";
+import { RadarBeritaGraphic } from "./RadarBeritaGraphic";
 import { CreditTitlePlate } from "./CreditTitlePlate";
 import { useBroadcastWeather, WeatherSymbol } from "./BroadcastWeather";
 
@@ -18,6 +19,7 @@ type GhostFields = BroadcastGhostFields;
 export function BroadcastGraphic(props: BroadcastGraphicProps) {
   if (props.master?.broadcastTemplate === "liputan7") return <Liputan7Graphic {...props} />;
   if (props.master?.broadcastTemplate === "bcc") return <BccGraphic {...props} />;
+  if (props.master?.broadcastTemplate === "radar-berita") return <RadarBeritaGraphic {...props} />;
   return <CnnGraphic {...props} />;
 }
 

@@ -25,7 +25,7 @@ import { createNewsAnchorGraphic, newsAnchorDefaultsSchema, newsAnchorGraphicId 
 import { createFieldReporterGraphic, fieldReporterGraphicId, reporterDefaultsSchema, type ReporterDefaults } from "@newscg/shared";
 import { BroadcastPreviewBox } from "./BroadcastGraphic";
 import { ProgramMonitor } from "./ProgramMonitor";
-import { broadcastTemplates, calculateCreditDurations, getBroadcastColorTheme, getGraphicFieldLimit, hasVisibleMasterLayers, masterControlPatch, normalizeHeadlineTopicFields, parseCreditEntries, selectBroadcastColorTheme, selectBroadcastTemplate } from "@newscg/shared";
+import { broadcastTemplates, calculateCreditDurations, getBroadcastColorTheme, getGraphicFieldLimit, hasVisibleMasterLayers, masterControlPatch, normalizeHeadlineTopicFields, parseCreditEntries, selectBroadcastColorTheme, selectBroadcastTemplate, usesGlobalTickerTemplate } from "@newscg/shared";
 import { BroadcastColorThemePicker, BroadcastTemplatePicker } from "./VisualTemplatePicker";
 import { Liputan7Settings } from "./Liputan7Settings";
 import { liveShortcut, primaryGraphicAction } from "./productionFlow";
@@ -646,7 +646,7 @@ export function SimpleProductionEditor({
         showProgramLogo: stagedMaster.broadcastTemplate === "liputan7",
         showWeather: true
       };
-      if (!stagedMaster.tickerText?.trim() && rundown?.ticker?.text?.trim() && stagedMaster.broadcastTemplate === "bcc") {
+      if (!stagedMaster.tickerText?.trim() && rundown?.ticker?.text?.trim() && usesGlobalTickerTemplate(stagedMaster.broadcastTemplate)) {
         nextMaster.tickerText = rundown.ticker.text.trim();
       }
       isUserStagingMasterRef.current = false;
@@ -1317,11 +1317,11 @@ export function SimpleProductionEditor({
             isUserStagingMasterRef.current = true;
             setStagedMaster(previous => selectBroadcastTemplate(previous, value));
           }} />
-          {stagedMaster.broadcastTemplate !== "liputan7" && <BroadcastColorThemePicker compact value={stagedMaster.colorTheme} disabled={busy} onChange={(colorTheme) => {
+          {stagedMaster.broadcastTemplate === "cnn" && <BroadcastColorThemePicker compact value={stagedMaster.colorTheme} disabled={busy} onChange={(colorTheme) => {
             isUserStagingMasterRef.current = true;
             setStagedMaster((previous) => selectBroadcastColorTheme(previous, colorTheme));
           }} />}
-          <small>{isMasterChanged ? "Perubahan di Preview · terapkan dengan M" : `Siaran: ${master.broadcastTemplate === "liputan7" ? broadcastTemplates.liputan7.label : getBroadcastColorTheme(master.colorTheme).label}`}</small>
+          <small>{isMasterChanged ? "Perubahan di Preview · terapkan dengan M" : `Siaran: ${master.broadcastTemplate && master.broadcastTemplate !== "cnn" ? broadcastTemplates[master.broadcastTemplate].label : getBroadcastColorTheme(master.colorTheme).label}`}</small>
         </div>
         <details className="live-ticker-settings">
           <summary>{`Master Siaran · Program ${(master.showLogo || master.showProgramLogo) ? "aktif" : "mati"} · Ticker ${master.showTicker ? "aktif" : "mati"} · Cuaca ${master.showWeather ? "aktif" : "mati"}`}</summary>
@@ -1339,7 +1339,7 @@ export function SimpleProductionEditor({
             />
           </label>
           <div style={{ display: "flex", gap: "8px", alignItems: "center", marginBottom: "8px" }}>
-            <small style={{ flex: 1 }}>Ticker global berlaku universal di semua template (CNN, Liputan7, BCC).</small>
+            <small style={{ flex: 1 }}>Ticker global berlaku universal di semua template (CNN, Liputan7, BCC, Radar Berita).</small>
             {rundown?.ticker?.text && (
               <button
                 type="button"
