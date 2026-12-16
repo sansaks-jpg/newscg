@@ -11,7 +11,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // 1. Proxy API, Uploads & AGENTS.md to Cloudflare Worker backend
+    // 1. Proxy API, WebSocket, Uploads & AGENTS.md to Cloudflare Worker backend
     if (
       url.pathname.startsWith("/api/") ||
       url.pathname.startsWith("/uploads/") ||
@@ -23,6 +23,14 @@ export default {
       reqHeaders.set("host", BACKEND_HOST);
       reqHeaders.set("x-forwarded-host", url.host);
       reqHeaders.set("x-forwarded-proto", url.protocol.replace(":", ""));
+
+      // Pass through WebSocket upgrade directly without altering the 101 response
+      if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
+        return fetch(targetUrl.toString(), {
+          method: request.method,
+          headers: reqHeaders,
+        });
+      }
 
       // For SSE requests, enforce stream headers
       if (url.pathname === "/api/live/stream") {
@@ -39,8 +47,14 @@ export default {
         });
 
         const resHeaders = new Headers(response.headers);
-        resHeaders.set("access-control-allow-origin", "*");
-        resHeaders.set("access-control-allow-credentials", "true");
+        const origin = request.headers.get("origin");
+        resHeaders.set("access-control-allow-origin", origin || "*");
+        if (origin) {
+          resHeaders.set("access-control-allow-credentials", "true");
+          resHeaders.set("vary", "Origin");
+        } else {
+          resHeaders.delete("access-control-allow-credentials");
+        }
 
         // If it's an SSE stream or text/event-stream, pass it through without buffering
         if (

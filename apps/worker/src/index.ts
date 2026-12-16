@@ -56,13 +56,28 @@ const IDEMPOTENT_LIVE_PATHS = new Set([
 ]);
 
 function corsHeaders(origin: string | null): Record<string, string> {
-  return {
+  const headers: Record<string, string> = {
     "Access-Control-Allow-Origin": origin || "*",
-    "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Idempotency-Key"
   };
+  if (origin) {
+    headers["Access-Control-Allow-Credentials"] = "true";
+    headers["Vary"] = "Origin";
+  }
+  return headers;
 }
+
+const statelessWeatherCache = new Map<string, any>();
+const edgeWeatherService = createWeatherService({
+  getCachedWeather: (adm4) => statelessWeatherCache.get(adm4) ?? null,
+  saveCachedWeather: (adm4, forecast) => {
+    if (statelessWeatherCache.size >= 128) {
+      statelessWeatherCache.delete(statelessWeatherCache.keys().next().value!);
+    }
+    statelessWeatherCache.set(adm4, forecast);
+  }
+});
 
 function jsonResponse(data: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
   return new Response(JSON.stringify(data), {
@@ -120,11 +135,24 @@ export class NewsCGController extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = new NewsCGStorage(ctx.storage);
-    this.live = new NewsCGLiveController(this.store);
+    this.live = new NewsCGLiveController(ctx, this.store);
     this.getWeatherForecast = createWeatherService(this.store);
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     ctx.blockConcurrencyWhile(async () => {
       this.store.initSchema();
     });
+  }
+
+  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+    this.live.handleWebSocketMessage(ws, message);
+  }
+
+  webSocketClose(ws: WebSocket): void {
+    this.live.handleWebSocketDisconnect(ws);
+  }
+
+  webSocketError(ws: WebSocket): void {
+    this.live.handleWebSocketDisconnect(ws);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -136,6 +164,9 @@ export class NewsCGController extends DurableObject<Env> {
 
     try {
       const response = await this.route(request, url, path, method);
+      if (response.status === 101 || response.webSocket) {
+        return response;
+      }
       const headers = new Headers(response.headers);
       for (const [k, v] of Object.entries(cors)) {
         if (!headers.has(k)) headers.set(k, v);
@@ -476,6 +507,17 @@ export class NewsCGController extends DurableObject<Env> {
         return jsonResponse(await this.live.updateMasterState(parsed.data));
       }
     }
+    if (method === "GET" && path === "/api/live/ws") {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return jsonResponse({ error: "Koneksi WebSocket diperlukan (Upgrade: websocket)." }, 426);
+      }
+      const roleParam = url.searchParams.get("role");
+      if (roleParam !== null && roleParam !== "monitor" && roleParam !== "output") {
+        return jsonResponse({ error: "Parameter role harus monitor atau output." }, 400);
+      }
+      const role = roleParam === "monitor" ? "monitor" : "output";
+      return this.live.handleWebSocketUpgrade(request, role);
+    }
     if (method === "GET" && path === "/api/live/stream") {
       const roleParam = url.searchParams.get("role");
       if (roleParam !== null && roleParam !== "monitor" && roleParam !== "output") {
@@ -590,7 +632,7 @@ export class NewsCGController extends DurableObject<Env> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method.toUpperCase();
@@ -604,6 +646,47 @@ export default {
     if (method === "GET") {
       if (path === "/api/health") {
         return jsonResponse({ ok: true, service: "NewsCG", runtime: "cloudflare-workers", time: new Date().toISOString() }, 200, cors);
+      }
+      if (path === "/api/weather") {
+        const parsed = weatherLocationSchema.shape.adm4.safeParse(url.searchParams.get("adm4") ?? undefined);
+        if (!parsed.success) {
+          return jsonResponse({ error: "Pilih kode wilayah cuaca yang valid, misalnya 31.71.03.1001." }, 400, cors);
+        }
+        const cacheKey = new Request(new URL(`/api/weather?adm4=${encodeURIComponent(parsed.data)}`, url.origin).toString());
+        const cache = await caches.open("newscg-edge-v1");
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          const headers = new Headers(cached.headers);
+          for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+          return new Response(cached.body, { status: cached.status, headers });
+        }
+        try {
+          const forecast = await edgeWeatherService(parsed.data);
+          const response = jsonResponse(forecast, 200, {
+            ...cors,
+            "Cache-Control": "public, max-age=600, s-maxage=600"
+          });
+          ctx.waitUntil(cache.put(cacheKey, response.clone()));
+          return response;
+        } catch (error) {
+          return jsonResponse({ error: error instanceof Error ? error.message : "Prakiraan cuaca belum tersedia" }, 503, cors);
+        }
+      }
+      if (path.startsWith("/uploads/")) {
+        const cacheKey = new Request(url.toString());
+        const cache = await caches.open("newscg-edge-v1");
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          const headers = new Headers(cached.headers);
+          for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+          return new Response(cached.body, { status: cached.status, headers });
+        }
+        const stub = env.NEWSCG_DO.getByName("default");
+        const response = await stub.fetch(request);
+        if (response.ok) {
+          ctx.waitUntil(cache.put(cacheKey, response.clone()));
+        }
+        return response;
       }
       if (path === "/api/agent") {
         return jsonResponse(agentApiDiscovery, 200, cors);
@@ -629,6 +712,11 @@ export default {
     if (path.startsWith("/api/") || path.startsWith("/uploads/")) {
       const stub = env.NEWSCG_DO.getByName("default");
       return stub.fetch(request);
+    }
+
+    // Serve static frontend assets directly from the same Worker (zero Pages proxy hop)
+    if (env.ASSETS) {
+      return env.ASSETS.fetch(request);
     }
 
     // Unmatched non-API routes on the backend Worker

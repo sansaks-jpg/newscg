@@ -137,6 +137,8 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
           } else finish();
           break;
         }
+        case "LIVE_STATE":
+          break;
         default:
           console.warn("Event overlay tidak dikenal diabaikan:", event);
           break;

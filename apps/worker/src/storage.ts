@@ -46,6 +46,8 @@ export interface UploadedLogoRecord {
 export class NewsCGStorage {
   private readonly sql: SqlStorage;
   private readonly settingsWarnings = new Set<string>();
+  private cachedRevision: number | null = null;
+  private actionLogInsertCount = 0;
 
   constructor(private readonly storage: DurableObjectStorage) {
     this.sql = storage.sql;
@@ -141,7 +143,57 @@ export class NewsCGStorage {
   }
 
   getRundowns(): Rundown[] {
-    return this.all<any>("SELECT * FROM rundowns ORDER BY updated_at DESC").map((r) => this.readRundownRow(r));
+    const rundownRows = this.all<any>("SELECT * FROM rundowns ORDER BY updated_at DESC");
+    if (rundownRows.length === 0) return [];
+
+    const allItems = this.all<any>("SELECT * FROM rundown_items ORDER BY sort_order, rowid");
+    const allGraphics = this.all<any>("SELECT * FROM graphic_items ORDER BY sort_order, rowid");
+
+    const graphicsByItem = new Map<string, GraphicItem[]>();
+    for (const g of allGraphics) {
+      const list = graphicsByItem.get(g.item_id) ?? [];
+      list.push(this.readGraphicRow(g));
+      graphicsByItem.set(g.item_id, list);
+    }
+
+    const itemsByRundown = new Map<string, RundownItem[]>();
+    for (const row of allItems) {
+      const item: RundownItem = {
+        id: row.id,
+        rundownId: row.rundown_id,
+        slug: row.slug,
+        title: row.title,
+        format: row.format,
+        cgRequired: Boolean(row.cg_required),
+        estimatedDurationSeconds: Number(row.estimated_duration_seconds),
+        sortOrder: Number(row.sort_order),
+        graphics: graphicsByItem.get(row.id) ?? []
+      };
+      const list = itemsByRundown.get(row.rundown_id) ?? [];
+      list.push(item);
+      itemsByRundown.set(row.rundown_id, list);
+    }
+
+    const defaultAnchor = this.getNewsAnchorDefaults();
+    const defaultReporter = this.getReporterDefaults();
+
+    return rundownRows.map((row) => {
+      const rawAnchor = json<NewsAnchorDefaults>(row.news_anchor);
+      const rawReporter = json<ReporterDefaults>(row.reporter);
+      const newsAnchor = rawAnchor ? newsAnchorDefaultsSchema.parse(rawAnchor) : defaultAnchor;
+      const reporter = rawReporter ? reporterDefaultsSchema.parse(rawReporter) : defaultReporter;
+      return {
+        id: row.id,
+        programName: row.program_name,
+        title: row.title,
+        updatedAt: row.updated_at,
+        items: itemsByRundown.get(row.id) ?? [],
+        broadcastSchedule: json(row.broadcast_schedule),
+        ticker: rundownTickerSchema.parse(json(row.ticker) ?? { ...emptyRundownTicker, sources: [] }),
+        newsAnchor,
+        reporter
+      };
+    });
   }
 
   getRundown(id: string): Rundown | null {
@@ -531,6 +583,31 @@ export class NewsCGStorage {
       requestId || null,
       new Date().toISOString()
     );
+    this.actionLogInsertCount++;
+    if (this.actionLogInsertCount >= 25) {
+      this.actionLogInsertCount = 0;
+      this.run(
+        "DELETE FROM action_logs WHERE id NOT IN (SELECT id FROM action_logs ORDER BY created_at DESC LIMIT 500)"
+      );
+    }
+  }
+
+  getOverlayRevision(): number {
+    if (this.cachedRevision !== null) return this.cachedRevision;
+    const row = this.one<{ value: string }>("SELECT value FROM settings WHERE key = 'overlay_revision'");
+    const parsed = row ? Number(row.value) : 1;
+    this.cachedRevision = Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : 1;
+    return this.cachedRevision;
+  }
+
+  nextOverlayRevision(): number {
+    const next = this.getOverlayRevision() + 1;
+    this.cachedRevision = next;
+    this.run(
+      "INSERT INTO settings(key,value) VALUES('overlay_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      String(next)
+    );
+    return next;
   }
 
   getActions(limit = 50) {

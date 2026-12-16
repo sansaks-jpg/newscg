@@ -40,12 +40,14 @@ export class NewsCGLiveController {
     error: null,
     overlayClientsCount: 0
   };
-  private readonly idempotency = new Map<string, { signature: string; result: Promise<any> }>();
+  private readonly idempotency = new Map<string, { signature: string; result: Promise<any>; expiresAt: number }>();
   private queue: Promise<unknown> = Promise.resolve();
   private readonly subscribers = new Map<string, OverlaySubscriber>();
-  private currentRevision = 1;
 
-  constructor(private readonly storage: NewsCGStorage) {}
+  constructor(
+    private readonly ctx: DurableObjectState,
+    private readonly storage: NewsCGStorage
+  ) {}
 
   private effectiveOnAirFields(graphic: GraphicItem | null, fields: Record<string, string> | null | undefined) {
     return fields ? normalizeHeadlineTopicFields(graphic?.templateType, fields) : null;
@@ -64,23 +66,117 @@ export class NewsCGLiveController {
   }
 
   private getOutputClientsCount(): number {
-    let count = 0;
+    let count = this.ctx.getWebSockets("output").length;
     for (const sub of this.subscribers.values()) {
       if (sub.role === "output") count++;
     }
     return count;
   }
 
+  private buildSyncEvent(): OverlayEvent {
+    const current = this.storage.getOnAir();
+    const graphic = this.getProgramGraphic(current?.graphicId, current?.snapshot);
+    const master = this.storage.getMasterOverlay();
+    return {
+      type: "SYNC",
+      onAir: Boolean(current?.graphicId),
+      graphic,
+      fields: this.effectiveOnAirFields(graphic, current?.snapshot),
+      master,
+      revision: this.storage.getOverlayRevision()
+    };
+  }
+
+  private sendWsSafe(ws: WebSocket, payload: string) {
+    try {
+      ws.send(payload);
+    } catch {
+      try {
+        ws.close(1011, "Send failed");
+      } catch {
+        // already closed
+      }
+    }
+  }
+
+  broadcastLiveStateToMonitors() {
+    const monitors = this.ctx.getWebSockets("monitor");
+    if (monitors.length === 0 && this.subscribers.size === 0) return;
+    const event: OverlayEvent = { type: "LIVE_STATE", state: this.getLiveState() };
+    const json = JSON.stringify(event);
+    for (const ws of monitors) {
+      this.sendWsSafe(ws, json);
+    }
+    const ssePayload = `data: ${json}\n\n`;
+    for (const sub of this.subscribers.values()) {
+      if (sub.role !== "monitor") continue;
+      try {
+        sub.sendRaw(ssePayload);
+      } catch {
+        sub.close();
+      }
+    }
+  }
+
   private broadcastOverlayEvent(event: OverlayEvent) {
-    this.currentRevision++;
-    const eventWithRevision: OverlayEvent = { ...event, revision: this.currentRevision };
-    const payload = `data: ${JSON.stringify(eventWithRevision)}\n\n`;
+    const revision = this.storage.nextOverlayRevision();
+    const eventWithRevision: OverlayEvent = { ...event, revision };
+    const json = JSON.stringify(eventWithRevision);
+    for (const ws of this.ctx.getWebSockets()) {
+      this.sendWsSafe(ws, json);
+    }
+    const payload = `data: ${json}\n\n`;
     for (const sub of this.subscribers.values()) {
       try {
         sub.sendRaw(payload);
       } catch {
         sub.close();
       }
+    }
+    this.broadcastLiveStateToMonitors();
+  }
+
+  handleWebSocketUpgrade(_request: Request, role: OverlaySubscriberRole): Response {
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
+    this.ctx.acceptWebSocket(server, [role]);
+
+    // Send initial SYNC snapshot immediately
+    this.sendWsSafe(server, JSON.stringify(this.buildSyncEvent()));
+    if (role === "monitor") {
+      this.sendWsSafe(server, JSON.stringify({ type: "LIVE_STATE", state: this.getLiveState() }));
+    } else {
+      // Output client connected — notify monitors immediately
+      this.broadcastLiveStateToMonitors();
+    }
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  handleWebSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    if (typeof message !== "string") return;
+    if (message === "ping") {
+      this.sendWsSafe(ws, "pong");
+      return;
+    }
+    if (message === "sync") {
+      this.sendWsSafe(ws, JSON.stringify(this.buildSyncEvent()));
+      const tags = this.ctx.getTags(ws);
+      if (tags.includes("monitor")) {
+        this.sendWsSafe(ws, JSON.stringify({ type: "LIVE_STATE", state: this.getLiveState() }));
+      }
+    }
+  }
+
+  handleWebSocketDisconnect(ws: WebSocket) {
+    const tags = this.ctx.getTags(ws);
+    try {
+      ws.close(1000, "Closed");
+    } catch {
+      // already closed
+    }
+    if (tags.includes("output")) {
+      this.broadcastLiveStateToMonitors();
     }
   }
 
@@ -101,6 +197,9 @@ export class NewsCGLiveController {
       }
       this.subscribers.delete(id);
       writer.close().catch(() => {});
+      if (role === "output") {
+        this.broadcastLiveStateToMonitors();
+      }
     };
 
     const sendRaw = (chunk: string) => {
@@ -112,24 +211,18 @@ export class NewsCGLiveController {
 
     this.subscribers.set(id, { id, role, sendRaw, close: cleanup });
 
-    const current = this.storage.getOnAir();
-    const graphic = this.getProgramGraphic(current?.graphicId, current?.snapshot);
-    const master = this.storage.getMasterOverlay();
-    const syncEvent: OverlayEvent = {
-      type: "SYNC",
-      onAir: Boolean(current?.graphicId),
-      graphic,
-      fields: this.effectiveOnAirFields(graphic, current?.snapshot),
-      master,
-      revision: this.currentRevision
-    };
-
+    const syncEvent = this.buildSyncEvent();
     sendRaw(": connected\n\n");
     sendRaw(`data: ${JSON.stringify(syncEvent)}\n\n`);
+    if (role === "monitor") {
+      sendRaw(`data: ${JSON.stringify({ type: "LIVE_STATE", state: this.getLiveState() })}\n\n`);
+    } else {
+      this.broadcastLiveStateToMonitors();
+    }
 
     keepAlive = setInterval(() => {
       sendRaw(": ping\n\n");
-    }, 15_000);
+    }, 25_000);
 
     request.signal.addEventListener("abort", cleanup, { once: true });
 
@@ -146,6 +239,11 @@ export class NewsCGLiveController {
   }
 
   private enqueue<T>(key: string, signature: string, action: () => Promise<T>): Promise<T> {
+    const now = Date.now();
+    // Lazy expiry — no setTimeout so Durable Object can hibernate immediately when idle
+    for (const [k, entry] of this.idempotency) {
+      if (entry.expiresAt <= now) this.idempotency.delete(k);
+    }
     const existing = this.idempotency.get(key);
     if (existing) {
       if (existing.signature !== signature) {
@@ -159,13 +257,7 @@ export class NewsCGLiveController {
     }
     const result = this.queue.then(action, action);
     this.queue = result.catch(() => undefined);
-    this.idempotency.set(key, { signature, result });
-    const expire = () => {
-      setTimeout(() => {
-        if (this.idempotency.get(key)?.result === result) this.idempotency.delete(key);
-      }, 60_000);
-    };
-    void result.then(expire, expire);
+    this.idempotency.set(key, { signature, result, expiresAt: now + 60_000 });
     return result;
   }
 

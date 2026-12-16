@@ -30,6 +30,7 @@ import type {
 } from "@newscg/shared";
 import { bccMasterOverlayPatchSchema, broadcastLogoUploadSpec, defaultHeadlineDefaults, defaultMasterOverlayState, getGraphicFieldLimit, headlineDefaultsSchema, masterOverlayPatchSchema, masterControlPatch, selectBroadcastColorTheme, selectBroadcastTemplate, usesGlobalTickerTemplate } from "@newscg/shared";
 import { api, mutate } from "./api";
+import { subscribeLiveStream } from "./liveStream";
 import { createFieldReporterGraphic, createNewsAnchorGraphic, defaultNewsAnchorDefaults, defaultReporterDefaults, newsAnchorDefaultsSchema, reporterDefaultsSchema } from "@newscg/shared";
 import TemplatePreview from "./TemplatePreview";
 import Liputan7Preview from "./Liputan7Preview";
@@ -157,25 +158,72 @@ export default function App() {
 
   useEffect(() => {
     reload().catch((e) => setToast(e.message));
-    const id = setInterval(
-      () => {
-        const sequence = ++liveReadSequence.current;
-        api<LiveState>("/api/live/state")
-          .then((next) => { if (sequence === liveReadSequence.current) setLive(next); })
-          .catch(() => {
-            if (sequence !== liveReadSequence.current) return;
-            setLive((previous) => ({
-              ...previous,
-              connection: "STANDALONE",
-              overlayClientsCount: 0,
-              commandStatus: "unknown",
-              error: "Koneksi ke server NewsCG terputus"
-            }));
-          });
+    let ssePollTimer: ReturnType<typeof setInterval> | null = null;
+    let disconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearSsePoll = () => {
+      if (ssePollTimer !== null) {
+        clearInterval(ssePollTimer);
+        ssePollTimer = null;
+      }
+    };
+
+    const unsubscribe = subscribeLiveStream("monitor", {
+      onLiveState: (next) => {
+        if (disconnectTimer !== null) {
+          clearTimeout(disconnectTimer);
+          disconnectTimer = null;
+        }
+        ++liveReadSequence.current;
+        setLive(next);
       },
-      2000
-    );
-    return () => clearInterval(id);
+      onStatus: (status) => {
+        if (status.transport === "ws") {
+          // Real-time WebSocket push — zero polling needed!
+          clearSsePoll();
+          if (status.connected) {
+            if (disconnectTimer !== null) {
+              clearTimeout(disconnectTimer);
+              disconnectTimer = null;
+            }
+          } else if (disconnectTimer === null) {
+            disconnectTimer = setTimeout(() => {
+              disconnectTimer = null;
+              setLive((previous) => ({
+                ...previous,
+                connection: "STANDALONE",
+                overlayClientsCount: 0,
+                commandStatus: "unknown",
+                error: "Koneksi ke server NewsCG terputus"
+              }));
+            }, 4000);
+          }
+        } else if (status.transport === "sse" && ssePollTimer === null) {
+          // Fallback polling ONLY for local Express dev server (SSE without LIVE_STATE push)
+          ssePollTimer = setInterval(() => {
+            const sequence = ++liveReadSequence.current;
+            api<LiveState>("/api/live/state")
+              .then((next) => { if (sequence === liveReadSequence.current) setLive(next); })
+              .catch(() => {
+                if (sequence !== liveReadSequence.current) return;
+                setLive((previous) => ({
+                  ...previous,
+                  connection: "STANDALONE",
+                  overlayClientsCount: 0,
+                  commandStatus: "unknown",
+                  error: "Koneksi ke server NewsCG terputus"
+                }));
+              });
+          }, 2000);
+        }
+      }
+    });
+
+    return () => {
+      unsubscribe();
+      clearSsePoll();
+      if (disconnectTimer !== null) clearTimeout(disconnectTimer);
+    };
   }, [reload]);
 
   async function updateMaster(patch: Partial<MasterOverlayState>) {

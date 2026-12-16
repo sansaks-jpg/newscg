@@ -924,7 +924,9 @@ export type OverlayEvent =
 
   | { type: "CLEAR_ALL_IMMEDIATE"; revision?: number }
 
-  | { type: "CLEAR_ALL_ANIMATED"; revision?: number };
+  | { type: "CLEAR_ALL_ANIMATED"; revision?: number }
+
+  | { type: "LIVE_STATE"; state: LiveState; revision?: number };
 
 
 
