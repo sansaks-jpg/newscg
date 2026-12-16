@@ -10,31 +10,70 @@ const demoMaster: MasterOverlayState = {
   showLogo: true,
   showLiveBadge: true,
   showTicker: true,
+  showWeather: false,
   brandText: "RADARBERITA.ID",
   tickerText: "INFORMASI TERKINI • SIARAN LANGSUNG • RADAR BERITA",
   logoText: "RADAR",
   logoSub: "BERITA"
 };
 
-const examples = {
-  SOT: { title: "KEMACETAN STASIUN CITAYAM", detail: "Tanti | Pengunjung", location: "CITAYAM, JAWA BARAT", kicker: "CITAYAM, JAWA BARAT" },
+interface DemoCopy {
+  title: string;
+  detail: string;
+  location: string;
+  kicker: string;
+  creditList?: string;
+}
+
+const examples: Record<
+  "SOT" | "HEADLINE" | "HEADLINE_SINGLE" | "HIGHLIGHT" | "LOCATION" | "REPORTER" | "BREAKING" | "PARAGRAPH" | "CREDITS",
+  DemoCopy
+> = {
+  SOT: { title: "Tanti", detail: "Pengunjung Stasiun Citayam", location: "CITAYAM, JAWA BARAT", kicker: "" },
   HEADLINE: { title: "KEMACETAN STASIUN CITAYAM", detail: "Kepadatan penumpang meningkat menjelang jam sibuk sore", location: "CITAYAM, JAWA BARAT", kicker: "TRANSPORTASI" },
+  HEADLINE_SINGLE: { title: "KEMACETAN STASIUN CITAYAM", detail: "", location: "CITAYAM, JAWA BARAT", kicker: "" },
   HIGHLIGHT: { title: "KEMACETAN STASIUN CITAYAM", detail: "", location: "", kicker: "HIGHLIGHT" },
+  LOCATION: { title: "", detail: "", location: "STASIUN CITAYAM, DEPOK", kicker: "" },
   REPORTER: { title: "Budi Santoso", detail: "Reporter Lapangan", location: "STASIUN CITAYAM", kicker: "" },
-  BREAKING: { title: "EVAKUASI KERETA ANJLOK DI BOGOR SELESAI", detail: "Jalur rel mulai dapat dilalui dua arah", location: "BOGOR, JAWA BARAT", kicker: "BREAKING NEWS" }
+  BREAKING: { title: "EVAKUASI KERETA ANJLOK DI BOGOR SELESAI", detail: "Jalur rel mulai dapat dilalui dua arah", location: "BOGOR, JAWA BARAT", kicker: "BREAKING NEWS" },
+  PARAGRAPH: { title: "Kepadatan penumpang KRL di Stasiun Citayam terpantau meningkat sejak pukul 16.30 WIB menjelang jam pulang kerja.", detail: "", location: "CITAYAM, JAWA BARAT", kicker: "" },
+  CREDITS: {
+    title: "TIM PRODUKSI RADAR BERITA",
+    detail: "",
+    location: "",
+    kicker: "",
+    creditList: "PRODUSER: ANDI WIJAYA\nREPORTER: BUDI SANTOSO\nKAMERAMEN: RINA PUTRI"
+  }
 };
 
-function demoFields(type: keyof typeof examples, copy: (typeof examples)[keyof typeof examples]) {
+type DemoVariant = keyof typeof examples;
+
+function demoFields(type: DemoVariant, copy: DemoCopy): Record<string, string> {
   const isHighlight = type === "HIGHLIGHT";
-  const hasDetail = Boolean(copy.detail) && !isHighlight;
+  const isParagraph = type === "PARAGRAPH";
+  const isLocation = type === "LOCATION";
+  const isCredits = type === "CREDITS";
+  const isSingle = type === "HEADLINE_SINGLE" || isHighlight || isParagraph;
+  const hasDetail = Boolean(copy.detail) && !isSingle && !isLocation && !isCredits;
   return {
     headline: copy.title,
     name: copy.title,
     subline: copy.detail,
     role: copy.detail,
+    socialHandle: type === "REPORTER" ? copy.detail : "",
     location: copy.location,
     kicker: copy.kicker,
-    contentMode: type === "REPORTER" ? "presenter" : type === "SOT" ? "sot" : "headline",
+    creditList: copy.creditList || "",
+    contentMode:
+      type === "REPORTER"
+        ? "presenter"
+        : type === "SOT"
+          ? "sot"
+          : isParagraph
+            ? "paragraph"
+            : isLocation
+              ? "location"
+              : "headline",
     headlinePresentation: isHighlight ? "bulletin" : "story",
     layoutStyle: hasDetail ? "sub" : "single",
     showDetail: hasDetail ? "true" : "false",
@@ -43,10 +82,12 @@ function demoFields(type: keyof typeof examples, copy: (typeof examples)[keyof t
   };
 }
 
-function templateType(type: keyof typeof examples): TemplateType {
+function templateType(type: DemoVariant): TemplateType {
   if (type === "REPORTER") return "REPORTER";
   if (type === "SOT") return "SOT";
   if (type === "BREAKING") return "BREAKING";
+  if (type === "LOCATION") return "LOCATION";
+  if (type === "CREDITS") return "CREDITS";
   return "HEADLINE";
 }
 
@@ -55,8 +96,8 @@ function graphic(type: TemplateType, fields: Record<string, string>, id: string)
 }
 
 export default function RadarBeritaPreview() {
-  const [variant, setVariant] = useState<keyof typeof examples>("SOT");
-  const [copy, setCopy] = useState(examples.SOT);
+  const [variant, setVariant] = useState<DemoVariant>("SOT");
+  const [copy, setCopy] = useState<DemoCopy>(examples.SOT);
   const [state, setState] = useState<OverlayPlaybackState>({
     graphic: null,
     fields: null,
@@ -88,7 +129,14 @@ export default function RadarBeritaPreview() {
         if (data?.tickerText) {
           controller.receive({
             type: "MASTER_UPDATE",
-            master: { ...demoMaster, ...data, broadcastTemplate: "radar-berita" }
+            master: {
+              ...demoMaster,
+              ...data,
+              broadcastTemplate: "radar-berita",
+              showLogo: true,
+              showLiveBadge: true,
+              showTicker: true
+            }
           });
         }
       })
@@ -102,7 +150,7 @@ export default function RadarBeritaPreview() {
 
   const busy = state.exiting || state.exitAll;
 
-  const enter = (type = variant, value = copy) => {
+  const enter = (type: DemoVariant = variant, value: DemoCopy = copy) => {
     const fields = demoFields(type, value);
     player.current?.receive({
       type: "TAKE",
@@ -112,7 +160,7 @@ export default function RadarBeritaPreview() {
     });
   };
 
-  const update = (value: typeof copy) => {
+  const update = (value: DemoCopy) => {
     setCopy(value);
     if (state.graphic) {
       player.current?.receive({
@@ -122,6 +170,17 @@ export default function RadarBeritaPreview() {
         master: state.master
       });
     }
+  };
+
+  const toggleWeather = () => {
+    player.current?.receive({
+      type: "MASTER_UPDATE",
+      master: {
+        ...state.master,
+        showLogo: true,
+        showWeather: !state.master.showWeather
+      }
+    });
   };
 
   const clear = () => player.current?.receive({ type: "CLEAR", master: state.master });
@@ -172,7 +231,7 @@ export default function RadarBeritaPreview() {
             value={variant}
             disabled={busy}
             onChange={(event) => {
-              const next = event.target.value as keyof typeof examples;
+              const next = event.target.value as DemoVariant;
               setVariant(next);
               setCopy(examples[next]);
               enter(next, examples[next]);
@@ -180,9 +239,13 @@ export default function RadarBeritaPreview() {
           >
             <option value="SOT">SOT (Narasumber + Peran)</option>
             <option value="HEADLINE">Headline + Detail + Lokasi</option>
+            <option value="HEADLINE_SINGLE">Headline Tunggal</option>
             <option value="HIGHLIGHT">Highlight (Tab Topik)</option>
+            <option value="LOCATION">Lokasi Saja</option>
             <option value="REPORTER">Reporter Lapangan</option>
             <option value="BREAKING">Breaking News</option>
+            <option value="PARAGRAPH">Paragraf Berita</option>
+            <option value="CREDITS">Credit Title</option>
           </select>
         </label>
 
@@ -196,6 +259,15 @@ export default function RadarBeritaPreview() {
         </label>
 
         <label>
+          Topik / Kicker
+          <input
+            value={copy.kicker}
+            disabled={busy}
+            onChange={(event) => update({ ...copy, kicker: event.target.value })}
+          />
+        </label>
+
+        <label>
           Detail / Peran
           <input
             value={copy.detail}
@@ -204,10 +276,22 @@ export default function RadarBeritaPreview() {
           />
         </label>
 
+        <label>
+          Lokasi
+          <input
+            value={copy.location}
+            disabled={busy}
+            onChange={(event) => update({ ...copy, location: event.target.value })}
+          />
+        </label>
+
         <div className="template-demo-actions">
           <button type="button" disabled={busy} onClick={() => enter()}>TAKE (IN)</button>
           <button type="button" disabled={busy || !state.graphic} onClick={clear}>OUT</button>
-          <button type="button" disabled={busy} onClick={clearAll}>ALL OUT</button>
+          <button type="button" disabled={busy || state.blackout} onClick={clearAll}>ALL OUT</button>
+          <button type="button" disabled={busy} onClick={toggleWeather}>
+            {state.master.showWeather ? "Cuaca: ON" : "Cuaca: OFF"}
+          </button>
         </div>
       </div>
     </main>

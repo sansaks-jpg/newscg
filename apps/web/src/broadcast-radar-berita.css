@@ -21,12 +21,16 @@
   right: 70px;
   bottom: 30px;
   min-height: 208px;
-  padding-bottom: 62px;
+  padding-bottom: 56px;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
   pointer-events: none;
   filter: none;
+}
+
+.radar-berita-template.cg-lower-third.no-ticker {
+  padding-bottom: 0;
 }
 
 /* 2. Content Layer Container (Logo di kiri, Bar di kanan) */
@@ -127,7 +131,9 @@
   max-width: calc(100% - 100px);
   min-width: 0;
   height: 52px;
-  padding: 0 32px;
+  padding: 0 42px 0 32px;
+  border-radius: 0;
+  box-shadow: none;
   display: inline-flex;
   align-items: center;
   background: var(--radar-deep-red);
@@ -137,15 +143,17 @@
   text-transform: uppercase;
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
   z-index: 2;
-  animation: radar-panel-in 400ms 100ms cubic-bezier(.16,1,.3,1) both;
+  animation: radar-tab-in 400ms 100ms cubic-bezier(.16,1,.3,1) both;
 }
 
-.radar-berita-template .cg-kicker-tab.cg-kicker-out {
-  animation: radar-panel-out 280ms 70ms ease-in both;
+.radar-berita-template.cg-lower-third.breaking .cg-kicker-tab {
+  background: #C8102E;
+  animation: radar-tab-in 400ms 100ms cubic-bezier(.16,1,.3,1) both;
 }
 
-.radar-berita-template.breaking .cg-kicker-tab {
-  background: #B91322;
+.radar-berita-template .cg-kicker-tab.cg-kicker-out,
+.radar-berita-template.cg-lower-third.breaking .cg-kicker-tab.cg-kicker-out {
+  animation: radar-tab-out 280ms 70ms ease-in both !important;
 }
 
 /* 6. Bar Judul Deep Blue (Upper Headline Plate) */
@@ -171,6 +179,9 @@
 .radar-berita-template .cg-headline-row-single,
 .radar-berita-template .cg-presenter-row,
 .radar-berita-template .cg-paragraph-row {
+  margin: 0;
+  opacity: 1;
+  transform: none;
   font-family: "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
   font-size: 64px;
   font-weight: 800;
@@ -184,6 +195,15 @@
 
 .radar-berita-template .cg-headline-row-single {
   font-size: 72px;
+}
+
+.radar-berita-template .cg-paragraph-row {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 52px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 /* 7. Bar Subline / Narasumber (Lower Plate) */
@@ -205,7 +225,11 @@
 
 .radar-berita-template .cg-subline-row,
 .radar-berita-template .cg-social-row,
-.radar-berita-template .cg-sot-name-row {
+.radar-berita-template .cg-sot-name-row,
+.radar-berita-template .cg-sot-role-row {
+  margin: 0;
+  opacity: 1;
+  transform: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -218,12 +242,18 @@
   animation: radar-text-in 340ms 240ms cubic-bezier(.16,1,.3,1) both;
 }
 
+.radar-berita-template .cg-social-row svg {
+  color: var(--radar-deep-red);
+}
+
 .radar-berita-template .cg-subline-plate.cg-detail-out .cg-subline-row,
 .radar-berita-template .cg-subline-plate.cg-detail-out .cg-social-row,
 .radar-berita-template .cg-subline-plate.cg-detail-out .cg-sot-name-row,
+.radar-berita-template .cg-subline-plate.cg-detail-out .cg-sot-role-row,
 .radar-berita-template .cg-subline-row.cg-detail-out,
 .radar-berita-template .cg-social-row.cg-detail-out,
-.radar-berita-template .cg-sot-name-row.cg-detail-out {
+.radar-berita-template .cg-sot-name-row.cg-detail-out,
+.radar-berita-template .cg-sot-role-row.cg-detail-out {
   animation: radar-text-out var(--cg-detailOutMs, 180ms) ease-in both;
 }
 
@@ -246,18 +276,20 @@
   top: 76px;
   left: 70px;
   max-width: 1400px;
-  padding: 8px 30px;
+  padding: 8px 42px 8px 30px;
+  border-radius: 0;
+  box-shadow: none;
   font: italic 700 32px/1.2 Arial, Helvetica, sans-serif;
   letter-spacing: 0.5px;
   text-transform: uppercase;
   background: var(--radar-deep-red);
   color: #ffffff;
   clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%);
-  animation: radar-panel-in 360ms cubic-bezier(.16,1,.3,1) both;
+  animation: radar-tab-in 360ms cubic-bezier(.16,1,.3,1) both;
 }
 
 .radar-berita-template.cg-location-tag.cg-exit {
-  animation: radar-panel-out 320ms ease-in both !important;
+  animation: radar-tab-out 320ms ease-in both !important;
 }
 
 /* 9. Ticker Bar Bawah (Dark Navy + Clock Deep Red/Navy accent) */
@@ -272,7 +304,6 @@
   overflow: hidden;
   background: var(--radar-dark-navy);
   color: #ffffff;
-  border-top: 2px solid var(--radar-deep-blue);
   opacity: 1 !important;
   z-index: 10;
 }
@@ -306,6 +337,8 @@
   align-items: center;
   overflow: hidden;
   padding: 0;
+  border-top: 2px solid var(--radar-deep-blue);
+  box-sizing: border-box;
 }
 
 .radar-berita-template .cg-ticker-text {
@@ -317,9 +350,9 @@
 }
 
 .radar-berita-template .cg-ticker-bullet {
-  color: var(--radar-deep-red);
+  color: #E63946;
   font-size: 15px;
-  margin-left: 20px;
+  margin: 0 2px 0 20px;
   display: inline-block;
   vertical-align: middle;
 }
@@ -327,6 +360,7 @@
 .radar-berita-template .cg-ticker-clock {
   width: var(--radar-logo-width);
   padding: 0 14px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -334,6 +368,7 @@
   color: #ffffff;
   font: 700 36px/1 Arial, sans-serif;
   font-variant-numeric: tabular-nums;
+  box-shadow: 4px 0 10px rgba(0, 0, 0, 0.4);
   flex-shrink: 0;
   z-index: 2;
 }
@@ -348,8 +383,9 @@
   animation: radar-panel-out var(--panel-out, 360ms) var(--panel-out-delay, 140ms) cubic-bezier(.7,0,.84,0) both;
 }
 
-.radar-berita-template .cg-exit .cg-kicker-tab {
-  animation: radar-panel-out 280ms 70ms ease-in both;
+.radar-berita-template .cg-exit .cg-kicker-tab,
+.radar-berita-template.cg-lower-third.breaking .cg-exit .cg-kicker-tab {
+  animation: radar-tab-out 280ms 70ms ease-in both !important;
 }
 
 .radar-berita-template .cg-exit .cg-headline-row,
@@ -358,7 +394,9 @@
 .radar-berita-template .cg-exit .cg-paragraph-row,
 .radar-berita-template .cg-exit .cg-subline-row,
 .radar-berita-template .cg-exit .cg-social-row,
-.radar-berita-template .cg-exit .cg-sot-name-row {
+.radar-berita-template .cg-exit .cg-sot-name-row,
+.radar-berita-template .cg-exit .cg-sot-role-row,
+.radar-berita-template .cg-exit .cg-credit-content {
   animation: radar-text-out 160ms ease-in both;
 }
 
@@ -378,6 +416,16 @@
 @keyframes radar-panel-out {
   from { clip-path: inset(0); }
   to { clip-path: inset(0 100% 0 0); }
+}
+
+@keyframes radar-tab-in {
+  from { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
+  to { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%); }
+}
+
+@keyframes radar-tab-out {
+  from { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 100%, 0 100%); }
+  to { clip-path: polygon(0 0, 0 0, 0 100%, 0 100%); }
 }
 
 @keyframes radar-text-in {
@@ -407,14 +455,15 @@
 
 @keyframes radar-bar-out {
   from { clip-path: inset(0); transform: translateY(0); }
-  to { clip-path: inset(0 0 0 100%); transform: translateY(8px); }
+  to { clip-path: inset(0 100% 0 0); transform: translateY(8px); }
 }
 
 /* 11. Standalone / Persistent Master (Logo kiri & Live badge selalu stabil) */
 .radar-berita-template .cg-standalone-master-wrap {
   position: absolute;
   left: 0;
-  bottom: 62px;
+  right: auto;
+  bottom: 56px;
   width: var(--radar-logo-width);
   min-height: 188px;
   height: auto;
@@ -427,29 +476,38 @@
 
 .radar-berita-template .radar-live-badge {
   width: var(--radar-logo-width);
-  height: 48px;
+  height: 52px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  background: var(--radar-deep-red);
+  gap: 10px;
+  background: linear-gradient(180deg, #B91322 0%, #8F101C 100%);
+  border-right: 2px solid var(--radar-dark-navy);
   color: #ffffff;
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
+  line-height: 1;
   letter-spacing: 3px;
   text-transform: uppercase;
+  text-shadow: none;
+  -webkit-font-smoothing: antialiased;
   flex-shrink: 0;
   z-index: 6;
   box-sizing: border-box;
 }
 
+.radar-berita-template .radar-live-badge.above-logo {
+  border-bottom: 1px solid var(--radar-deep-red);
+}
+
 .radar-berita-template .radar-live-badge .live-dot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   background: #ffffff;
   border-radius: 50%;
   display: inline-block;
+  flex-shrink: 0;
   animation: radar-pulse-dot 1s infinite;
 }
 
@@ -467,30 +525,49 @@
 
 @keyframes radar-pulse-dot {
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: .45; transform: scale(.85); }
+  50% { opacity: 0.6; transform: scale(0.88); }
 }
 
 .radar-berita-template.no-ticker .cg-standalone-master-wrap {
   bottom: 0;
 }
 
-.cg-all-exit .radar-berita-template .cg-standalone-master-wrap,
+.cg-all-exit .radar-berita-template .cg-logo-box-left {
+  animation: radar-brand-out 420ms both;
+}
+
 .cg-all-exit .radar-berita-template .cg-ticker-bar {
-  animation: radar-text-out 360ms 100ms ease-in both;
+  animation: radar-bar-out 480ms both;
 }
 
 /* 12. Ghost elements */
 .radar-berita-template.cg-location-tag.cg-ghost-element,
 .radar-berita-template .cg-kicker-tab.cg-ghost-element {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
   background: rgba(143, 16, 28, 0.72) !important;
   border: 2px dashed rgba(238, 242, 250, 0.75) !important;
-  color: rgba(255, 255, 255, 0.7) !important;
+  color: rgba(255, 255, 255, 0.78) !important;
+  clip-path: none !important;
   animation: none !important;
 }
 
-.radar-berita-template .cg-subline-plate.cg-ghost-element {
-  opacity: 0.6;
+.radar-berita-template .cg-kicker-tab.cg-ghost-element {
+  border-bottom: none !important;
+}
+
+.radar-berita-template .cg-subline-plate.cg-ghost-element,
+.radar-berita-template .cg-subline-plate:has(.cg-ghost-element) {
+  opacity: 0.78;
   border-top: 2px dashed rgba(11, 45, 122, 0.5) !important;
+}
+
+.radar-berita-template .cg-subline-row.cg-ghost-element {
+  opacity: 0.7;
+  font-style: italic;
+  color: #334155 !important;
+  animation: none !important;
 }
 
 /* 13. Weather Morphing in Radar Berita Logo Box */
@@ -505,7 +582,7 @@
 }
 
 .radar-berita-template .radar-weather-active .radar-logo-face {
-  transform: translateY(-22px);
+  transform: translateY(-22px) scale(0.88);
 }
 
 .radar-berita-template .radar-weather-strip {
@@ -514,10 +591,12 @@
   right: 0;
   bottom: 0;
   height: 48px;
+  box-sizing: border-box;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
   background: linear-gradient(135deg, var(--radar-deep-blue), var(--radar-deep-red));
   color: #fff;
   overflow: hidden;
-  animation: radar-brand-in 700ms cubic-bezier(.45,0,.25,1) both;
+  animation: radar-weather-in 700ms cubic-bezier(.22,1,.36,1) both;
 }
 
 .radar-berita-template .cg-weather-row {
@@ -554,6 +633,11 @@
 
 .radar-berita-template .radar-weather-strip.cg-weather-out {
   animation: radar-weather-out 300ms ease-in both;
+}
+
+@keyframes radar-weather-in {
+  0% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
 }
 
 @keyframes radar-weather-out {

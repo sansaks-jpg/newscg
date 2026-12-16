@@ -33,20 +33,21 @@ export function RadarBeritaGraphic({
   const liveLayer = useLayerPresence(Boolean(!exitAll && master.showLiveBadge), broadcastMotion.liveOutMs + 20);
   const tickerLayer = useLayerPresence(master.showTicker, broadcastMotion.tickerOutMs + 20);
   const exitClass = isExiting ? "cg-exit" : "";
+
+  const effectiveFields = normalizeHeadlineTopicFields(type, fields || {});
   const isBreaking = type === "BREAKING";
   const isReporter = type === "REPORTER";
   const isSot = type === "SOT";
-  const isCredits = type === "CREDITS" || Boolean(fields?.creditList);
-  const isLocationOnly = type === "LOCATION";
+  const isCredits = type === "CREDITS" || Boolean(fields?.creditList?.trim());
+  const isLocationOnly = type === "LOCATION" || effectiveFields.contentMode === "location";
 
-  const effectiveFields = normalizeHeadlineTopicFields(type, fields || {});
-  const hasContent = !isLocationOnly && Boolean(type && fields && (isCredits || fields.creditList || fields.headline || fields.name || fields.location || fields.text));
+  const hasContent = !isLocationOnly && Boolean(type && fields && (isCredits || fields.headline || fields.name || fields.text));
 
   // Location tag di pojok kiri atas
   const hasLocation = Boolean(effectiveFields.location && effectiveFields.location.trim().length > 0);
   const showLocationTag = !isCredits && (isLocationOnly ? hasLocation : (hasLocation && effectiveFields.showLocation !== "false"));
 
-  const locationLayer = useLayerPresence(showLocationTag && !isExiting, broadcastMotion.locationOutMs + 20);
+  const locationLayer = useLayerPresence(showLocationTag && !isExiting, broadcastMotion.locationOutMs + 20, contentKey);
   const [lastLocation, setLastLocation] = useState(effectiveFields.location || "");
   useEffect(() => { if (effectiveFields.location) setLastLocation(effectiveFields.location); }, [effectiveFields.location]);
 
@@ -54,20 +55,21 @@ export function RadarBeritaGraphic({
   const contentMode = effectiveFields.contentMode || (isReporter ? "presenter" : isSot ? "sot" : "headline");
 
   // Kicker Tab di atas bar judul
-  const hasKicker = Boolean(effectiveFields.kicker && effectiveFields.kicker.trim().length > 0);
+  const kickerText = effectiveFields.kicker?.trim() || (isBreaking ? "BREAKING NEWS" : "");
+  const hasKicker = Boolean(kickerText);
   const shouldShowKicker =
     !isCredits &&
     effectiveFields.showKicker !== "false" &&
     contentMode === "headline" &&
     hasKicker;
 
-  const kickerLayer = useLayerPresence(shouldShowKicker && !isExiting, broadcastMotion.topicOutMs + 20);
-  const [lastKicker, setLastKicker] = useState(effectiveFields.kicker || "");
-  useEffect(() => { if (effectiveFields.kicker) setLastKicker(effectiveFields.kicker); }, [effectiveFields.kicker]);
-  const kickerText = effectiveFields.kicker || (isBreaking ? "BREAKING NEWS" : "");
+  const kickerLayer = useLayerPresence(shouldShowKicker && !isExiting, broadcastMotion.topicOutMs + 20, contentKey);
+  const [lastKicker, setLastKicker] = useState(kickerText);
+  useEffect(() => { if (kickerText) setLastKicker(kickerText); }, [kickerText]);
 
   // SOT standard: Title plate = Nama Narasumber, Detail plate = Jabatan
-  const isNameMode = isReporter || isSot || contentMode === "presenter" || contentMode === "sot";
+  const isPresenterMode = contentMode === "presenter" || isReporter;
+  const isNameMode = isPresenterMode || isSot || contentMode === "sot";
   const headlineText = isNameMode
     ? effectiveFields.name || effectiveFields.headline || (isSot ? "NAMA NARASUMBER" : "NAMA PEMBAWA BERITA")
     : effectiveFields.headline || effectiveFields.text || "";
@@ -77,10 +79,12 @@ export function RadarBeritaGraphic({
     : effectiveFields.subline || "";
   const sublineText = formatEydDetail(rawSubline);
 
-  // Mode layout: jika subline tidak diisi, menjadi judul tunggal (single-layout full height)
+  // Mode layout: jika subline tidak diisi, showDetail="false", atau paragraph, menjadi judul tunggal (single-layout full height)
   const hasSubline = Boolean(sublineText && sublineText.trim().length > 0);
   const isSingleLayout =
+    contentMode === "paragraph" ||
     effectiveFields.layoutStyle === "single" ||
+    effectiveFields.showDetail === "false" ||
     (!hasSubline && effectiveFields.layoutStyle !== "sub");
 
   // Ghost elements
@@ -95,22 +99,28 @@ export function RadarBeritaGraphic({
       : null;
 
   const ghostSublineText =
-    ghostPreview && !hasSubline && contentMode === "headline" && Boolean(ghostFields?.subline?.trim())
+    ghostPreview && (!hasSubline || effectiveFields.showDetail === "false") && contentMode === "headline" && Boolean(ghostFields?.subline?.trim())
       ? formatEydDetail(ghostFields!.subline!.trim())
       : null;
 
-  const rawSocial = effectiveFields.socialHandle || rawSubline;
+  const rawSocial = (effectiveFields.socialHandle || rawSubline).trim();
   const socialText = rawSocial.startsWith("@") ? rawSocial : formatEydDetail(rawSocial);
-  const isSocialActive = contentMode === "presenter" && Boolean(socialText);
-  const socialLayer = useLayerPresence(isSocialActive, broadcastMotion.detailOutMs + 20);
+  const isSocialActive = isPresenterMode && Boolean(socialText);
+  const socialLayer = useLayerPresence(isSocialActive, broadcastMotion.detailOutMs + 20, contentKey);
   const [lastSocialText, setLastSocialText] = useState(socialText);
   useEffect(() => { if (socialText) setLastSocialText(socialText); }, [socialText]);
 
-  const isDetailActive = hasSubline && !isSingleLayout && contentMode === "headline";
-  const detailLayer = useLayerPresence(isDetailActive, broadcastMotion.detailOutMs + 20);
+  const isDetailActive =
+    hasSubline &&
+    !isSingleLayout &&
+    effectiveFields.showDetail !== "false" &&
+    contentMode === "headline" &&
+    !isReporter &&
+    !isSot;
+  const detailLayer = useLayerPresence(isDetailActive, broadcastMotion.detailOutMs + 20, contentKey);
 
-  const isSotActive = (contentMode === "sot" || isSot) && effectiveFields.showSot !== "false";
-  const sotLayer = useLayerPresence(isSotActive, broadcastMotion.detailOutMs + 20);
+  const isSotActive = (contentMode === "sot" || isSot) && hasSubline && effectiveFields.showSot !== "false";
+  const sotLayer = useLayerPresence(isSotActive, broadcastMotion.detailOutMs + 20, contentKey);
 
   const [lastSubline, setLastSubline] = useState(sublineText);
   useEffect(() => { if (sublineText) setLastSubline(sublineText); }, [sublineText]);
@@ -138,17 +148,36 @@ export function RadarBeritaGraphic({
   const defaultRadarTicker = "INFORMASI TERKINI • SIARAN LANGSUNG • RADAR BERITA";
   const tickerText = master.tickerText?.trim() || defaultRadarTicker;
 
+  const hasAnyLayer = Boolean(
+    hasContent ||
+    locationLayer.present ||
+    tickerLayer.present ||
+    logoLayer.present ||
+    liveLayer.present ||
+    ghostLocationText
+  );
+  if (!hasAnyLayer) return null;
+
+  const rowClass =
+    contentMode === "paragraph"
+      ? "cg-paragraph-row"
+      : isPresenterMode
+        ? "cg-presenter-row"
+        : isEffectiveSingleLayout
+          ? "cg-headline-row-single"
+          : "cg-headline-row";
+
   return (
     <>
       {/* 1. Location Tag di Pojok Kiri Atas */}
       {type && fields && locationLayer.present ? (
         <div key={`location-${contentKey}`} style={graphicStyle} className={`cg-location-tag radar-berita-template ${isExiting || locationLayer.exiting ? "cg-exit" : ""} ${isMini ? "mini" : ""}`}>
-          <span>{effectiveFields.location || lastLocation}</span>
+          <AutoSquishText text={effectiveFields.location || lastLocation} minScale={0.7} />
         </div>
       ) : ghostLocationText ? (
         <div key="location-ghost" style={graphicStyle} className={`cg-location-tag cg-ghost-element radar-berita-template ${isMini ? "mini" : ""}`} title="Lokasi (Belum Aktif — Tekan L lalu TAKE / UPDATE)">
           <span className="cg-ghost-pill">[L]</span>
-          <span>{ghostLocationText}</span>
+          <AutoSquishText text={ghostLocationText} minScale={0.7} />
         </div>
       ) : null}
 
@@ -176,7 +205,7 @@ export function RadarBeritaGraphic({
                   <div className={`radar-weather-strip ${weatherLayer.exiting ? "cg-weather-out" : ""}`}>
                     <div key={`${weather.cycle}-${displayedWeather.forecast.adm4}`} className="cg-weather-row">
                       <div className="cg-weather-place">
-                        <AutoSquishText className="cg-weather-city" text={displayedWeather.label} minScale={1} />
+                        <AutoSquishText className="cg-weather-city" text={displayedWeather.label} minScale={0.65} />
                       </div>
                       <WeatherSymbol condition={displayedWeather.forecast.condition} isDaytime={displayedWeather.forecast.isDaytime} className="cg-weather-symbol" />
                       <span className="cg-weather-temperature">{displayedWeather.forecast.temperature}°C</span>
@@ -190,8 +219,8 @@ export function RadarBeritaGraphic({
 
         {/* Layer Konten (Kicker Tab + Headline Plate + Subline Plate) */}
         {hasContent && (
-          <div key={contentKey} className={`cg-content-layer ${kickerLayer.present ? "cg-has-topic" : ""} ${exitClass}`}>
-            {(logoLayer.present || liveLayer.present) && (
+          <div key={contentKey} className={`cg-content-layer ${kickerLayer.present && !isCredits ? "cg-has-topic" : ""} ${exitClass}`}>
+            {logoLayer.present && (
               <div className="cg-logo-space" aria-hidden="true" />
             )}
 
@@ -199,7 +228,7 @@ export function RadarBeritaGraphic({
               {/* Kicker Tab di Atas Judul */}
               {!isCredits && kickerLayer.present ? (
                 <div className={`cg-kicker-tab ${kickerLayer.exiting ? "cg-kicker-out" : ""}`}>
-                  <AutoSquishText text={effectiveFields.kicker || lastKicker || kickerText} minScale={0.7} />
+                  <AutoSquishText text={kickerText || lastKicker} minScale={0.7} />
                 </div>
               ) : !isCredits && ghostKickerText ? (
                 <div className="cg-kicker-tab cg-ghost-element" title="Topik (Belum Aktif — Tekan T lalu TAKE / UPDATE)">
@@ -210,7 +239,7 @@ export function RadarBeritaGraphic({
 
               {/* Konten Utama: Credit Title atau Bar Judul & Subline */}
               {isCredits ? (
-                <div className="cg-headline-plate single-layout">
+                <div className="cg-headline-plate single-layout credits">
                   <CreditTitlePlate
                     fields={effectiveFields}
                     isExiting={isExiting}
@@ -224,18 +253,19 @@ export function RadarBeritaGraphic({
                 <>
                   {/* Bar Judul Deep Blue (Headline Plate) */}
                   <div className={`cg-headline-plate ${isEffectiveSingleLayout ? "single-layout" : ""}`}>
-                    <div className="cg-copy-motion" style={{ width: "100%" }}>
-                      <AutoSquishText
-                        text={headlineText}
-                        minScale={0.3}
-                        className={isEffectiveSingleLayout ? "cg-headline-row-single" : "cg-headline-row"}
-                      />
+                    <div className={rowClass}>
+                      <div className="cg-copy-motion" style={{ width: "100%" }}>
+                        <AutoSquishText
+                          text={headlineText}
+                          minScale={0.3}
+                        />
+                      </div>
                     </div>
                   </div>
 
                   {/* Bar Subline / Narasumber (Subline Plate) */}
-                  {!isEffectiveSingleLayout && (
-                    <div className={`cg-subline-plate ${isDetailPlateExiting ? "cg-detail-out" : ""}`}>
+                  {!isEffectiveSingleLayout && (hasActiveDetailLayer || Boolean(ghostSublineText)) && (
+                    <div className={`cg-subline-plate ${isDetailPlateExiting ? "cg-detail-out" : ""} ${!hasActiveDetailLayer && ghostSublineText ? "cg-ghost-element" : ""}`}>
                       {sotLayer.present ? (
                         <div className={`cg-subline-row ${sotLayer.exiting ? "cg-detail-out" : ""}`}>
                           <div className="cg-copy-motion" style={{ width: "100%" }}>
@@ -292,8 +322,9 @@ export function RadarBeritaGraphic({
 }
 
 function RadarBeritaLogoRenderer({ master }: { master: MasterOverlayState }) {
-  if (master.logoType === "image" && master.logoImage) {
-    return <img src={master.logoImage} alt="Logo Siaran" className="radar-brand-logo-img" />;
+  const customImg = master.logoImage || master.programLogoImage;
+  if (master.logoType === "image" && customImg) {
+    return <img src={customImg} alt="Logo Siaran" className="radar-brand-logo-img" />;
   }
 
   // Jika memakai default atau teks standar, tampilkan logo resmi Radar Berita
