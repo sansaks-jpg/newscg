@@ -1,4 +1,4 @@
-name: Deploy NewsCG to Cloudflare Workers
+name: Deploy NewsCG to Cloudflare Pages
 
 on:
   push:
@@ -17,7 +17,7 @@ permissions:
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-    name: Build & Deploy to Cloudflare Workers
+    name: Build & Deploy to Cloudflare Pages
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,17 +31,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build shared and web assets
+      - name: Build monorepo
         run: npm run build -w @newscg/shared && npm run build -w @newscg/web
 
-      - name: Typecheck Worker
-        run: npm run typecheck -w @newscg/worker
-
-      - name: Deploy Worker & Static Assets
+      - name: Deploy to Cloudflare Pages
         if: github.event_name != 'pull_request'
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: apps/worker
-          command: deploy
+          command: pages deploy apps/web/dist --project-name=newscg --branch=${{ github.ref_name }}

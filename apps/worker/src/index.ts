@@ -631,7 +631,7 @@ export default {
       return stub.fetch(request);
     }
 
-    // Static assets & SPA fallback (/output, /overlay, /templates/*, etc.)
-    return env.ASSETS.fetch(request);
+    // Unmatched non-API routes on the backend Worker
+    return jsonResponse({ error: "Not Found", service: "NewsCG Worker Backend" }, 404, cors);
   }
 };
