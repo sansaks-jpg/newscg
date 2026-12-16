@@ -219,7 +219,7 @@ export const agentApiDiscovery = {
       requiredFields: ["headline"],
       createPath: "/api/items/{id}/graphics",
       editPath: "/api/graphics/{id}",
-      galleryPaths: ["/templates/liputan7", "/templates/cnn", "/templates/bcc"],
+      galleryPaths: ["/templates/liputan7", "/templates/cnn", "/templates/bcc", "/templates/radar-berita"],
       description: "One headline per cue with HIGHLIGHT in the topic tab above the headline (kicker). Arrange multiple cues via sortOrder; advancement is operator-controlled. In Liputan7, the topic tab uses template visuals (burgundy–ivory, sand line) on the top-left of the panel; right/left arrows in Production switch highlight headlines during HIGHLIGHT preview, whereas on regular cues right arrow triggers TAKE/UPDATE and left arrow triggers OUT."
     },
     {
@@ -236,7 +236,7 @@ export const agentApiDiscovery = {
       requiredFields: ["creditList"],
       createPath: "/api/items/{id}/graphics",
       editPath: "/api/graphics/{id}",
-      galleryPaths: ["/templates/liputan7", "/templates/cnn", "/templates/bcc"],
+      galleryPaths: ["/templates/liputan7", "/templates/cnn", "/templates/bcc", "/templates/radar-berita"],
       description: "End-of-broadcast credits on a single plate. Rotates through crew list with fade transitions, followed by a closing production year slide (e.g. PRODUKSI 2026), and automatically triggers an off-air CLEAR on completion. When totalDuration is specified (e.g. 30s), entry and closing durations are automatically computed to fit the target window comfortably."
     }
   ],

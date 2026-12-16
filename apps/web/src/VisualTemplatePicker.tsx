@@ -61,6 +61,7 @@ export function BroadcastTemplateInfo({ colorTheme, broadcastTemplate }: { color
   const theme = getBroadcastColorTheme(colorTheme);
   if (broadcastTemplate === "liputan7") return <div className="broadcast-template-info"><span><b>Liputan7 · HOC TV</b> · 16:9</span><a href="/templates/liputan7" target="_blank" rel="noreferrer">Contoh grafis & animasi ↗</a></div>;
   if (broadcastTemplate === "bcc") return <div className="broadcast-template-info"><span><b>BCC News</b> · 16:9</span><a href="/templates/bcc" target="_blank" rel="noreferrer">Contoh grafis & animasi ↗</a></div>;
+  if (broadcastTemplate === "radar-berita") return <div className="broadcast-template-info"><span><b>Radar Berita</b> · 16:9</span><a href="/templates/radar-berita" target="_blank" rel="noreferrer">Contoh grafis & animasi ↗</a></div>;
   return (
     <div className="broadcast-template-info">
       <span><b>{theme.label}</b> · 16:9 · Animasi CNN</span>

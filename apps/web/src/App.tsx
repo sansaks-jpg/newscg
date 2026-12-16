@@ -28,12 +28,13 @@ import type {
   Rundown,
   TimezoneMode
 } from "@newscg/shared";
-import { bccMasterOverlayPatchSchema, broadcastLogoUploadSpec, defaultHeadlineDefaults, defaultMasterOverlayState, getGraphicFieldLimit, headlineDefaultsSchema, masterOverlayPatchSchema, masterControlPatch, selectBroadcastColorTheme, selectBroadcastTemplate } from "@newscg/shared";
+import { bccMasterOverlayPatchSchema, broadcastLogoUploadSpec, defaultHeadlineDefaults, defaultMasterOverlayState, getGraphicFieldLimit, headlineDefaultsSchema, masterOverlayPatchSchema, masterControlPatch, selectBroadcastColorTheme, selectBroadcastTemplate, usesGlobalTickerTemplate } from "@newscg/shared";
 import { api, mutate } from "./api";
 import { createFieldReporterGraphic, createNewsAnchorGraphic, defaultNewsAnchorDefaults, defaultReporterDefaults, newsAnchorDefaultsSchema, reporterDefaultsSchema } from "@newscg/shared";
 import TemplatePreview from "./TemplatePreview";
 import Liputan7Preview from "./Liputan7Preview";
 import BccPreview from "./BccPreview";
+import RadarBeritaPreview from "./RadarBeritaPreview";
 import OverlayWindow from "./OverlayWindow";
 import { Preparation } from "./Newsroom";
 import { SimpleProductionEditor } from "./SimpleProductionEditor";
@@ -101,6 +102,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 export default function App() {
   if (window.location.pathname === "/templates/liputan7") return <Liputan7Preview />;
   if (window.location.pathname === "/templates/bcc") return <BccPreview />;
+  if (window.location.pathname === "/templates/radar-berita") return <RadarBeritaPreview />;
   if (["/templates/cnn", "/templates/studio"].includes(window.location.pathname)) return <TemplatePreview />;
   const isOverlayRoute =
     window.location.pathname === "/output" ||
@@ -178,10 +180,10 @@ export default function App() {
 
   async function updateMaster(patch: Partial<MasterOverlayState>) {
     try {
-      const isBcc = patch.broadcastTemplate === "bcc" || (!patch.broadcastTemplate && master.broadcastTemplate === "bcc");
-      const schema = isBcc ? bccMasterOverlayPatchSchema : masterOverlayPatchSchema;
+      const hasGlobalTicker = usesGlobalTickerTemplate(patch.broadcastTemplate ?? master.broadcastTemplate);
+      const schema = hasGlobalTicker ? bccMasterOverlayPatchSchema : masterOverlayPatchSchema;
       const parsed = schema.safeParse(patch);
-      if (!parsed.success) throw new Error(isBcc ? "Pengaturan master BCC tidak valid." : "Pengaturan master tidak valid. Teks dan kecepatan ticker diatur melalui rundown.");
+      if (!parsed.success) throw new Error(hasGlobalTicker ? "Pengaturan master template tidak valid." : "Pengaturan master tidak valid. Teks dan kecepatan ticker diatur melalui rundown.");
       ++masterWriteSequence.current;
       const res = await mutate<MasterOverlayState>("/api/live/master", "PATCH", parsed.data);
       ++masterWriteSequence.current;
@@ -552,21 +554,21 @@ function BroadcastSetupModal({
                 </div>
               </label>
 
-              {draft.broadcastTemplate === "bcc" ? (
+              {usesGlobalTickerTemplate(draft.broadcastTemplate) ? (
                 <>
                   <label style={{ marginTop: 10 }}>
-                    <span className="master-label">Ticker Global BCC News</span>
+                    <span className="master-label">{draft.broadcastTemplate === "radar-berita" ? "Ticker Global Radar Berita" : "Ticker Global BCC News"}</span>
                     <textarea
                       className="master-input full"
                       rows={3}
                       value={draft.tickerText ?? ""}
-                      placeholder="INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS"
+                      placeholder={draft.broadcastTemplate === "radar-berita" ? "INFORMASI TERKINI • SIARAN LANGSUNG • RADAR BERITA" : "INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS"}
                       onChange={(e) => patchDraft({ tickerText: e.target.value })}
                     />
-                    <small className="field-hint">Ticker BCC bersifat global dan tampil di seluruh tayangan tanpa terikat rundown.</small>
+                    <small className="field-hint">Ticker template ini bersifat global dan tampil di seluruh tayangan tanpa terikat rundown.</small>
                   </label>
                   <label style={{ marginTop: 10 }}>
-                    <span className="master-label">Kecepatan Ticker BCC</span>
+                    <span className="master-label">Kecepatan Ticker</span>
                     <select
                       className="master-select full"
                       value={draft.tickerSpeed ?? 85}
@@ -602,7 +604,7 @@ function BroadcastSetupModal({
                   <div className="cg-ticker-badge" style={{ height: "100%", fontSize: 18 }}>
                      <span>{draft.brandText || "CNNINDONESIA.COM"}</span>
                   </div>
-                   <BroadcastTicker text={draft.tickerText?.trim() || (draft.broadcastTemplate === "bcc" ? "INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS" : "")} speed={draft.tickerSpeed} revision={draft.tickerRevision} fps={30} />
+                   <BroadcastTicker text={draft.tickerText?.trim() || (draft.broadcastTemplate === "radar-berita" ? "INFORMASI TERKINI • SIARAN LANGSUNG • RADAR BERITA" : draft.broadcastTemplate === "bcc" ? "INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS" : "")} speed={draft.tickerSpeed} revision={draft.tickerRevision} fps={30} />
                   <div className="cg-ticker-clock" style={{ height: "100%", fontSize: 20 }}>
                      <BroadcastClock timezone={draft.timezone} customLabel={draft.customTimezoneLabel} />
                   </div>
@@ -1225,22 +1227,22 @@ function SettingsView({
             </label>
           </div>
 
-          {masterForm.broadcastTemplate === "bcc" ? (
+          {usesGlobalTickerTemplate(masterForm.broadcastTemplate) ? (
             <div className="form-grid" style={{ marginBottom: 14 }}>
               <label className="wide">
-                <span>Ticker Global BCC News</span>
+                <span>{masterForm.broadcastTemplate === "radar-berita" ? "Ticker Global Radar Berita" : "Ticker Global BCC News"}</span>
                 <textarea
                   rows={3}
                   value={masterForm.tickerText ?? ""}
-                  placeholder="INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS"
+                  placeholder={masterForm.broadcastTemplate === "radar-berita" ? "INFORMASI TERKINI • SIARAN LANGSUNG • RADAR BERITA" : "INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI BCC NEWS"}
                   onChange={(e) => setMasterForm({ ...masterForm, tickerText: e.target.value })}
                 />
                 <small style={{ color: "#94a3b8", fontSize: 10, marginTop: 4, display: "block" }}>
-                  Ticker BCC bersifat global dan tampil di seluruh tayangan tanpa terikat rundown.
+                  Ticker template ini bersifat global dan tampil di seluruh tayangan tanpa terikat rundown.
                 </small>
               </label>
               <label>
-                <span>Kecepatan Ticker BCC</span>
+                <span>Kecepatan Ticker</span>
                 <select
                   value={masterForm.tickerSpeed ?? 85}
                   onChange={(e) => setMasterForm({ ...masterForm, tickerSpeed: Number(e.target.value) })}
