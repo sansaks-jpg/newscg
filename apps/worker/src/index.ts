@@ -59,7 +59,7 @@ function corsHeaders(origin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
     "Access-Control-Allow-Origin": origin || "*",
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Idempotency-Key"
+    "Access-Control-Allow-Headers": "Content-Type, Idempotency-Key, X-NewsCG-Session"
   };
   if (origin) {
     headers["Access-Control-Allow-Credentials"] = "true";
@@ -198,6 +198,13 @@ export class NewsCGController extends DurableObject<Env> {
   }
 
   private async route(request: Request, url: URL, path: string, method: string): Promise<Response> {
+    const sessionId = url.searchParams.get("session")?.trim() || request.headers.get("X-NewsCG-Session")?.trim() || "default";
+
+    // Sessions summary (1 rundown = 1 isolated broadcast session)
+    if (method === "GET" && path === "/api/sessions") {
+      return jsonResponse(this.live.getSessionsSummary());
+    }
+
     // Serve uploaded logos from SQLite
     if (method === "GET" && path.startsWith("/uploads/")) {
       const filename = decodeURIComponent(path.slice("/uploads/".length));
@@ -291,8 +298,8 @@ export class NewsCGController extends DurableObject<Env> {
         return jsonResponse(this.store.updateRundown(id, parsed.data));
       }
       if (method === "DELETE") {
-        const tickerMaster = this.store.getMasterOverlay();
-        if (tickerMaster.tickerRundownId === id && tickerMaster.tickerText.trim()) {
+        const tickerMaster = this.store.getMasterOverlay(id);
+        if (tickerMaster.tickerRundownId === id && tickerMaster.tickerText.trim() && this.live.getLiveState(id).onAirGraphicId) {
           return jsonResponse(
             {
               error:
@@ -301,10 +308,9 @@ export class NewsCGController extends DurableObject<Env> {
             409
           );
         }
-        const liveState = this.live.getLiveState();
         const r = this.store.getRundown(id);
         if (!r) return jsonResponse({ error: "Rundown tidak ditemukan" }, 404);
-        if (r.items.some((i) => i.graphics.some((g) => g.id === liveState.onAirGraphicId))) {
+        if (r.items.some((i) => i.graphics.some((g) => this.store.isGraphicOnAirInAnySession(g.id)))) {
           return jsonResponse({ error: "Grafis dalam rundown ini sedang ON AIR. CLEAR siaran terlebih dahulu." }, 409);
         }
         return new Response(null, { status: this.store.deleteRundown(id) ? 204 : 404 });
@@ -388,7 +394,7 @@ export class NewsCGController extends DurableObject<Env> {
       if (method === "DELETE") {
         const item = this.store.getItem(id);
         if (!item) return jsonResponse({ error: "Berita tidak ditemukan" }, 404);
-        if (item.graphics.some((g) => g.id === this.live.getLiveState().onAirGraphicId)) {
+        if (item.graphics.some((g) => this.store.isGraphicOnAirInAnySession(g.id))) {
           return jsonResponse({ error: "Berita terkait ON AIR. CLEAR terlebih dahulu." }, 409);
         }
         this.store.deleteItem(id);
@@ -423,7 +429,7 @@ export class NewsCGController extends DurableObject<Env> {
           return jsonResponse({ error: "Isi minimal satu field grafis yang dapat diperbarui." }, 400);
         }
         if (
-          this.live.getLiveState().onAirGraphicId === current.id &&
+          this.store.isGraphicOnAirInAnySession(current.id) &&
           parsed.data.templateType &&
           parsed.data.templateType !== current.templateType
         ) {
@@ -438,7 +444,7 @@ export class NewsCGController extends DurableObject<Env> {
       }
       if (method === "DELETE") {
         if (!this.store.getGraphic(id)) return jsonResponse({ error: "Grafis tidak ditemukan" }, 404);
-        if (this.live.getLiveState().onAirGraphicId === id) {
+        if (this.store.isGraphicOnAirInAnySession(id)) {
           return jsonResponse({ error: "Grafis sedang ON AIR. CLEAR terlebih dahulu." }, 409);
         }
         this.store.deleteGraphic(id);
@@ -486,15 +492,15 @@ export class NewsCGController extends DurableObject<Env> {
       }
     }
 
-    // Live endpoints
+    // Live endpoints (isolated per sessionId)
     if (method === "GET" && path === "/api/live/state") {
-      return jsonResponse(this.live.getLiveState());
+      return jsonResponse(this.live.getLiveState(sessionId));
     }
     if (path === "/api/live/master") {
-      if (method === "GET") return jsonResponse(this.store.getMasterOverlay());
+      if (method === "GET") return jsonResponse(this.store.getMasterOverlay(sessionId));
       if (method === "PATCH") {
         const body = await readJsonBody(request);
-        const current = this.store.getMasterOverlay();
+        const current = this.store.getMasterOverlay(sessionId);
         const hasGlobalTicker = usesGlobalTickerTemplate(body?.broadcastTemplate ?? current.broadcastTemplate);
         const schema = hasGlobalTicker ? bccMasterOverlayPatchSchema : masterOverlayPatchSchema;
         const parsed = schema.safeParse(body);
@@ -504,7 +510,7 @@ export class NewsCGController extends DurableObject<Env> {
             : "Pengaturan master tidak valid. Teks dan kecepatan ticker diatur melalui rundown.";
           return jsonResponse({ error, details: parsed.error.issues }, 400);
         }
-        return jsonResponse(await this.live.updateMasterState(parsed.data));
+        return jsonResponse(await this.live.updateMasterState(parsed.data, sessionId));
       }
     }
     if (method === "GET" && path === "/api/live/ws") {
@@ -516,7 +522,7 @@ export class NewsCGController extends DurableObject<Env> {
         return jsonResponse({ error: "Parameter role harus monitor atau output." }, 400);
       }
       const role = roleParam === "monitor" ? "monitor" : "output";
-      return this.live.handleWebSocketUpgrade(request, role);
+      return this.live.handleWebSocketUpgrade(request, role, sessionId);
     }
     if (method === "GET" && path === "/api/live/stream") {
       const roleParam = url.searchParams.get("role");
@@ -524,7 +530,7 @@ export class NewsCGController extends DurableObject<Env> {
         return jsonResponse({ error: "Parameter role harus monitor atau output." }, 400);
       }
       const role = roleParam === "monitor" ? "monitor" : "output";
-      return this.live.createSseResponse(request, role);
+      return this.live.createSseResponse(request, role, sessionId);
     }
 
     // Idempotency-Key header check for POST live routes
@@ -545,7 +551,7 @@ export class NewsCGController extends DurableObject<Env> {
       const parsed = livePrepareInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "graphicId wajib diisi dengan ID CG", details: parsed.error.issues }, 400);
       try {
-        return jsonResponse(this.live.prepare(parsed.data.graphicId));
+        return jsonResponse(this.live.prepare(parsed.data.graphicId, sessionId));
       } catch (error) {
         if (error instanceof Error && error.message === "Grafis tidak ditemukan") {
           return jsonResponse({ error: error.message }, 404);
@@ -558,28 +564,30 @@ export class NewsCGController extends DurableObject<Env> {
       const parsed = liveTakeInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "Data TAKE tidak valid", details: parsed.error.issues }, 400);
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
-      return jsonResponse(await this.live.take(parsed.data.graphicId, key, { presentation: parsed.data.presentation, fields: parsed.data.fields }));
+      return jsonResponse(
+        await this.live.take(parsed.data.graphicId, key, { presentation: parsed.data.presentation, fields: parsed.data.fields, sessionId })
+      );
     }
     if (method === "POST" && path === "/api/live/news-anchor") {
       const body = await readJsonBody(request);
       const parsed = liveNewsAnchorInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "Perintah news anchor tidak valid.", details: parsed.error.issues }, 400);
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
-      return jsonResponse(await this.live.takeNewsAnchor(parsed.data, key));
+      return jsonResponse(await this.live.takeNewsAnchor(parsed.data, key, sessionId));
     }
     if (method === "POST" && path === "/api/live/reporter") {
       const body = await readJsonBody(request);
       const parsed = liveReporterInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "Perintah reporter lapangan tidak valid.", details: parsed.error.issues }, 400);
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
-      return jsonResponse(await this.live.takeFieldReporter(parsed.data, key));
+      return jsonResponse(await this.live.takeFieldReporter(parsed.data, key, sessionId));
     }
     if (method === "POST" && path === "/api/live/variant") {
       const body = await readJsonBody(request);
       const parsed = liveVariantInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "graphicId dan action varian wajib diisi dengan benar", details: parsed.error.issues }, 400);
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
-      return jsonResponse(await this.live.takeVariantLive(parsed.data.graphicId, parsed.data.action, key));
+      return jsonResponse(await this.live.takeVariantLive(parsed.data.graphicId, parsed.data.action, key, sessionId));
     }
     if (method === "POST" && path === "/api/live/update") {
       const body = await readJsonBody(request);
@@ -587,7 +595,7 @@ export class NewsCGController extends DurableObject<Env> {
       if (!parsed.success) return jsonResponse({ error: "Data UPDATE tidak valid", details: parsed.error.issues }, 400);
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
       return jsonResponse(
-        await this.live.updateLive(parsed.data.graphicId, key, { syncComposition: parsed.data.syncComposition, fields: parsed.data.fields })
+        await this.live.updateLive(parsed.data.graphicId, key, { syncComposition: parsed.data.syncComposition, fields: parsed.data.fields, sessionId })
       );
     }
     if (method === "POST" && path === "/api/live/clear") {
@@ -595,7 +603,7 @@ export class NewsCGController extends DurableObject<Env> {
       const parsed = liveClearInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "Data CLEAR tidak valid", details: parsed.error.issues }, 400);
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
-      return jsonResponse(await this.live.clearLive(key));
+      return jsonResponse(await this.live.clearLive(key, sessionId));
     }
     if (method === "POST" && path === "/api/live/clear-all") {
       const body = (await readJsonBody(request)) ?? {};
@@ -604,7 +612,7 @@ export class NewsCGController extends DurableObject<Env> {
         return jsonResponse({ error: "Data CLEAR ALL tidak valid. immediate harus boolean true/false.", details: parsed.error.issues }, 400);
       }
       const key = headerIdempotencyKey || parsed.data.idempotencyKey || crypto.randomUUID();
-      return jsonResponse(await this.live.clearAllLive(key, { immediate: parsed.data.immediate }));
+      return jsonResponse(await this.live.clearAllLive(key, { immediate: parsed.data.immediate, sessionId }));
     }
     if (method === "POST" && path === "/api/live/stage") {
       const body = await readJsonBody(request);
@@ -612,13 +620,13 @@ export class NewsCGController extends DurableObject<Env> {
       if (!parsed.success) {
         return jsonResponse({ error: "Preset tidak valid. Isi mode dengan empty, logo, atau full.", details: parsed.error.issues }, 400);
       }
-      return jsonResponse(await this.live.setStage(parsed.data.mode, headerIdempotencyKey || crypto.randomUUID()));
+      return jsonResponse(await this.live.setStage(parsed.data.mode, headerIdempotencyKey || crypto.randomUUID(), sessionId));
     }
     if (method === "POST" && path === "/api/live/ticker") {
       const body = await readJsonBody(request);
       const parsed = liveTickerInputSchema.safeParse(body);
       if (!parsed.success) return jsonResponse({ error: "Pilih rundown untuk menerapkan ticker", details: parsed.error.issues }, 400);
-      return jsonResponse(await this.live.applyRundownTicker(parsed.data.rundownId, headerIdempotencyKey || crypto.randomUUID(), parsed.data.immediate));
+      return jsonResponse(await this.live.applyRundownTicker(parsed.data.rundownId, headerIdempotencyKey || crypto.randomUUID(), parsed.data.immediate, sessionId));
     }
 
     if (method === "GET" && path === "/api/actions") {

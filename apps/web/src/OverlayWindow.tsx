@@ -3,7 +3,8 @@ import { useOverlayPlayback } from "./useOverlayPlayback";
 import { BroadcastGraphic } from "./BroadcastGraphic";
 
 export default function OverlayWindow() {
-  const state = useOverlayPlayback({ role: "output" });
+  const sessionId = new URLSearchParams(window.location.search).get("session")?.trim() || "default";
+  const state = useOverlayPlayback({ role: "output", sessionId });
   const [scale, setScale] = useState(1);
 
   // Lock to exact 1920x1080 canvas and 16:9 ratio without distortion
@@ -49,11 +50,13 @@ export default function OverlayWindow() {
   }, []);
 
   const handleAutoClear = () => {
-    fetch("/api/live/clear", {
+    const query = sessionId !== "default" ? `?session=${encodeURIComponent(sessionId)}` : "";
+    fetch(`/api/live/clear${query}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Idempotency-Key": `auto-clear-${Date.now()}`
+        "Idempotency-Key": `auto-clear-${Date.now()}`,
+        ...(sessionId !== "default" ? { "X-NewsCG-Session": sessionId } : {})
       }
     }).catch((err) => {
       console.error("Auto clear failed:", err);

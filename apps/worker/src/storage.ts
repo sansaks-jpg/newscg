@@ -46,11 +46,26 @@ export interface UploadedLogoRecord {
 export class NewsCGStorage {
   private readonly sql: SqlStorage;
   private readonly settingsWarnings = new Set<string>();
-  private cachedRevision: number | null = null;
+  private readonly cachedRevisions = new Map<string, number>();
   private actionLogInsertCount = 0;
 
   constructor(private readonly storage: DurableObjectStorage) {
     this.sql = storage.sql;
+  }
+
+  private normalizeSessionId(sessionId?: string | null): string {
+    const trimmed = sessionId?.trim();
+    return trimmed ? trimmed : "default";
+  }
+
+  private masterKey(sessionId?: string | null): string {
+    const sid = this.normalizeSessionId(sessionId);
+    return sid === "default" ? "master_overlay" : `master_overlay:${sid}`;
+  }
+
+  private revisionKey(sessionId?: string | null): string {
+    const sid = this.normalizeSessionId(sessionId);
+    return sid === "default" ? "overlay_revision" : `overlay_revision:${sid}`;
   }
 
   initSchema(): void {
@@ -88,6 +103,15 @@ export class NewsCGStorage {
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS on_air_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        graphic_id TEXT,
+        input_guid TEXT,
+        overlay_number INTEGER,
+        snapshot TEXT,
+        status TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS session_on_air_state (
+        session_id TEXT PRIMARY KEY,
         graphic_id TEXT,
         input_guid TEXT,
         overlay_number INTEGER,
@@ -372,6 +396,11 @@ export class NewsCGStorage {
 
   deleteRundown(id: string): boolean {
     const cursor = this.run("DELETE FROM rundowns WHERE id = ?", id);
+    if (cursor.rowsWritten > 0) {
+      this.run("DELETE FROM session_on_air_state WHERE session_id = ?", id);
+      this.run("DELETE FROM settings WHERE key IN (?, ?)", this.masterKey(id), this.revisionKey(id));
+      this.cachedRevisions.delete(id);
+    }
     return cursor.rowsWritten > 0;
   }
 
@@ -592,19 +621,24 @@ export class NewsCGStorage {
     }
   }
 
-  getOverlayRevision(): number {
-    if (this.cachedRevision !== null) return this.cachedRevision;
-    const row = this.one<{ value: string }>("SELECT value FROM settings WHERE key = 'overlay_revision'");
+  getOverlayRevision(sessionId?: string | null): number {
+    const sid = this.normalizeSessionId(sessionId);
+    const cached = this.cachedRevisions.get(sid);
+    if (cached !== undefined) return cached;
+    const row = this.one<{ value: string }>("SELECT value FROM settings WHERE key = ?", this.revisionKey(sid));
     const parsed = row ? Number(row.value) : 1;
-    this.cachedRevision = Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : 1;
-    return this.cachedRevision;
+    const rev = Number.isFinite(parsed) && parsed >= 1 ? Math.trunc(parsed) : 1;
+    this.cachedRevisions.set(sid, rev);
+    return rev;
   }
 
-  nextOverlayRevision(): number {
-    const next = this.getOverlayRevision() + 1;
-    this.cachedRevision = next;
+  nextOverlayRevision(sessionId?: string | null): number {
+    const sid = this.normalizeSessionId(sessionId);
+    const next = this.getOverlayRevision(sid) + 1;
+    this.cachedRevisions.set(sid, next);
     this.run(
-      "INSERT INTO settings(key,value) VALUES('overlay_revision',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      this.revisionKey(sid),
       String(next)
     );
     return next;
@@ -620,21 +654,41 @@ export class NewsCGStorage {
     inputGuid: string | null,
     overlayNumber: number,
     snapshot: Record<string, string> | null,
-    status: string
+    status: string,
+    sessionId?: string | null
   ): void {
+    const sid = this.normalizeSessionId(sessionId);
+    const now = new Date().toISOString();
+    const snapJson = snapshot ? JSON.stringify(snapshot) : null;
     this.run(
-      "INSERT INTO on_air_state VALUES(1,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET graphic_id=excluded.graphic_id,input_guid=excluded.input_guid,overlay_number=excluded.overlay_number,snapshot=excluded.snapshot,status=excluded.status,updated_at=excluded.updated_at",
+      "INSERT INTO session_on_air_state VALUES(?,?,?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET graphic_id=excluded.graphic_id,input_guid=excluded.input_guid,overlay_number=excluded.overlay_number,snapshot=excluded.snapshot,status=excluded.status,updated_at=excluded.updated_at",
+      sid,
       graphicId,
       inputGuid,
       overlayNumber,
-      snapshot ? JSON.stringify(snapshot) : null,
+      snapJson,
       status,
-      new Date().toISOString()
+      now
     );
+    if (sid === "default") {
+      this.run(
+        "INSERT INTO on_air_state VALUES(1,?,?,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET graphic_id=excluded.graphic_id,input_guid=excluded.input_guid,overlay_number=excluded.overlay_number,snapshot=excluded.snapshot,status=excluded.status,updated_at=excluded.updated_at",
+        graphicId,
+        inputGuid,
+        overlayNumber,
+        snapJson,
+        status,
+        now
+      );
+    }
   }
 
-  getOnAir() {
-    const row = this.one<any>("SELECT * FROM on_air_state WHERE singleton=1");
+  getOnAir(sessionId?: string | null) {
+    const sid = this.normalizeSessionId(sessionId);
+    let row = this.one<any>("SELECT * FROM session_on_air_state WHERE session_id=?", sid);
+    if (!row && sid === "default") {
+      row = this.one<any>("SELECT * FROM on_air_state WHERE singleton=1");
+    }
     return row
       ? {
           graphicId: row.graphic_id as string | null,
@@ -647,18 +701,39 @@ export class NewsCGStorage {
       : null;
   }
 
-  saveMasterAndClearOnAir(patch: Partial<MasterOverlayState>): MasterOverlayState {
+  isGraphicOnAirInAnySession(graphicId: string): boolean {
+    const row = this.one<{ ok: number }>(
+      "SELECT 1 AS ok FROM session_on_air_state WHERE graphic_id = ? LIMIT 1",
+      graphicId
+    );
+    if (row) return true;
+    const legacy = this.one<{ ok: number }>(
+      "SELECT 1 AS ok FROM on_air_state WHERE singleton = 1 AND graphic_id = ? LIMIT 1",
+      graphicId
+    );
+    return Boolean(legacy);
+  }
+
+  saveMasterAndClearOnAir(patch: Partial<MasterOverlayState>, sessionId?: string | null): MasterOverlayState {
     return this.storage.transactionSync(() => {
-      const master = this.saveMasterOverlay(patch);
-      this.saveOnAir(null, null, 1, null, "confirmed");
+      const master = this.saveMasterOverlay(patch, sessionId);
+      this.saveOnAir(null, null, 1, null, "confirmed", sessionId);
       return master;
     });
   }
 
-  getMasterOverlay(): MasterOverlayState {
+  getMasterOverlay(sessionId?: string | null): MasterOverlayState {
+    const sid = this.normalizeSessionId(sessionId);
+    const key = this.masterKey(sid);
+    const sessionRow = this.one<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
+    const fields = sessionRow
+      ? this.readValidatedSettingsFields(key, masterOverlaySchema.shape)
+      : sid !== "default"
+        ? this.readValidatedSettingsFields("master_overlay", masterOverlaySchema.shape)
+        : {};
     const master = masterOverlaySchema.parse({
       ...defaultMasterOverlayState,
-      ...this.readValidatedSettingsFields("master_overlay", masterOverlaySchema.shape)
+      ...fields
     });
     if (usesGlobalTickerTemplate(master.broadcastTemplate)) {
       return master;
@@ -667,9 +742,10 @@ export class NewsCGStorage {
     return tickerOwnerExists ? master : { ...master, tickerText: "", tickerRundownId: null, tickerForDate: null };
   }
 
-  saveMasterOverlay(patch: Partial<MasterOverlayState>): MasterOverlayState {
+  saveMasterOverlay(patch: Partial<MasterOverlayState>, sessionId?: string | null): MasterOverlayState {
     return this.storage.transactionSync(() => {
-      const current = this.getMasterOverlay();
+      const sid = this.normalizeSessionId(sessionId);
+      const current = this.getMasterOverlay(sid);
       const textChanged = patch.tickerText !== undefined && patch.tickerText.trim() !== current.tickerText.trim();
       const speedChanged = patch.tickerSpeed !== undefined && patch.tickerSpeed !== current.tickerSpeed;
       const revision =
@@ -681,17 +757,20 @@ export class NewsCGStorage {
       const patchWithRevision = { ...patch, ...(revision !== undefined ? { tickerRevision: revision } : {}) };
       const parsed = masterOverlaySchema.partial().parse(patchWithRevision);
       const updated = masterOverlaySchema.parse({ ...current, ...parsed });
-      this.writeSettingsObject("master_overlay", parsed);
+      const key = this.masterKey(sid);
+      // Seed full current state on first write to an isolated rundown session so future default changes don't leak in
+      const exists = this.one<{ value: string }>("SELECT value FROM settings WHERE key = ?", key);
+      this.writeSettingsObject(key, exists ? parsed : updated);
       return updated;
     });
   }
 
-  rundownTickerSnapshot(rundownId: string, immediate = false): Partial<MasterOverlayState> {
+  rundownTickerSnapshot(rundownId: string, immediate = false, sessionId?: string | null): Partial<MasterOverlayState> {
     const rundown = this.getRundown(rundownId);
     if (!rundown) throw Object.assign(new Error("Rundown ticker tidak ditemukan"), { status: 404 });
     const ticker = rundown.ticker ?? emptyRundownTicker;
     rundownBroadcastSchema.parse({ broadcastSchedule: rundown.broadcastSchedule ?? null, ticker });
-    const current = this.getMasterOverlay();
+    const current = this.getMasterOverlay(sessionId);
     const changedRundown = current.tickerRundownId !== rundown.id;
     return {
       tickerText: ticker.text,
@@ -702,17 +781,17 @@ export class NewsCGStorage {
     };
   }
 
-  saveProgramWithTicker(graphic: GraphicItem, fields: Record<string, string>): MasterOverlayState {
+  saveProgramWithTicker(graphic: GraphicItem, fields: Record<string, string>, sessionId?: string | null): MasterOverlayState {
     return this.storage.transactionSync(() => {
       const item = this.getItem(graphic.itemId);
       if (!item) throw new Error("Berita rundown tidak ditemukan");
       this.markGraphicPushed(graphic.id, fields);
-      this.saveOnAir(graphic.id, "web-overlay", 1, fields, "confirmed");
-      const currentMaster = this.getMasterOverlay();
+      this.saveOnAir(graphic.id, "web-overlay", 1, fields, "confirmed", sessionId);
+      const currentMaster = this.getMasterOverlay(sessionId);
       if (usesGlobalTickerTemplate(currentMaster.broadcastTemplate)) {
         return currentMaster;
       }
-      return this.saveMasterOverlay(this.rundownTickerSnapshot(item.rundownId));
+      return this.saveMasterOverlay(this.rundownTickerSnapshot(item.rundownId, false, sessionId), sessionId);
     });
   }
 

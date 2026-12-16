@@ -1661,6 +1661,21 @@ export type LiveState = {
 
 };
 
+export type SessionSummary = {
+  sessionId: string;
+  rundownId: string;
+  programName: string;
+  title: string;
+  broadcastTemplate: BroadcastTemplateId;
+  isOnAir: boolean;
+  onAirGraphicId: string | null;
+  outputClientsCount: number;
+  storyCount: number;
+  firstHeadline: string;
+  broadcastSchedule: Rundown["broadcastSchedule"];
+  updatedAt: string;
+};
+
 export type HeadlineVisibility = {
 
   showLocation: boolean;

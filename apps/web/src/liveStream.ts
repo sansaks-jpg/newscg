@@ -22,9 +22,14 @@ interface RoleConnection {
   dispose: () => void;
 }
 
-const connections = new Map<StreamRole, RoleConnection>();
+const connections = new Map<string, RoleConnection>();
 
-function createRoleConnection(role: StreamRole): RoleConnection {
+function normalizeSessionId(sessionId?: string | null): string {
+  const trimmed = sessionId?.trim();
+  return trimmed ? trimmed : "default";
+}
+
+function createRoleConnection(role: StreamRole, sessionId: string): RoleConnection {
   const listeners = new Set<StreamListener>();
   let status: StreamStatus = { connected: false, transport: "connecting" };
   let lastSyncEvent: OverlayEvent | null = null;
@@ -77,11 +82,13 @@ function createRoleConnection(role: StreamRole): RoleConnection {
     }
   };
 
+  const sessionQuery = sessionId !== "default" ? `&session=${encodeURIComponent(sessionId)}` : "";
+
   const startSseFallback = () => {
     if (disposed || sse) return;
     setStatus({ connected: false, transport: "sse" });
     try {
-      const stream = new EventSource(`/api/live/stream?role=${role}`);
+      const stream = new EventSource(`/api/live/stream?role=${role}${sessionQuery}`);
       sse = stream;
       stream.onopen = () => {
         if (disposed) return;
@@ -114,7 +121,7 @@ function createRoleConnection(role: StreamRole): RoleConnection {
     }
 
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/api/live/ws?role=${role}`;
+    const wsUrl = `${protocol}//${window.location.host}/api/live/ws?role=${role}${sessionQuery}`;
 
     let opened = false;
     try {
@@ -183,10 +190,11 @@ function createRoleConnection(role: StreamRole): RoleConnection {
     }
   };
 
-  // Local BroadcastChannel for instant peer sync across same-browser tabs
+  // Local BroadcastChannel scoped per session so tabs in different rundowns never cross-talk
   if (typeof BroadcastChannel !== "undefined") {
     try {
-      channel = new BroadcastChannel("newscg-live-stream");
+      const channelName = sessionId === "default" ? "newscg-live-stream" : `newscg-live-stream:${sessionId}`;
+      channel = new BroadcastChannel(channelName);
       channel.onmessage = (event) => {
         if (disposed || !event.data) return;
         try {
@@ -231,11 +239,13 @@ function createRoleConnection(role: StreamRole): RoleConnection {
   return conn;
 }
 
-export function subscribeLiveStream(role: StreamRole, listener: StreamListener): () => void {
-  let conn = connections.get(role);
+export function subscribeLiveStream(role: StreamRole, listener: StreamListener, sessionId?: string | null): () => void {
+  const sid = normalizeSessionId(sessionId);
+  const key = `${role}:${sid}`;
+  let conn = connections.get(key);
   if (!conn) {
-    conn = createRoleConnection(role);
-    connections.set(role, conn);
+    conn = createRoleConnection(role, sid);
+    connections.set(key, conn);
   }
 
   conn.listeners.add(listener);
@@ -244,12 +254,12 @@ export function subscribeLiveStream(role: StreamRole, listener: StreamListener):
   if (conn.lastLiveState) listener.onLiveState?.(conn.lastLiveState);
 
   return () => {
-    const active = connections.get(role);
+    const active = connections.get(key);
     if (!active) return;
     active.listeners.delete(listener);
     if (active.listeners.size === 0) {
       active.dispose();
-      connections.delete(role);
+      connections.delete(key);
     }
   };
 }

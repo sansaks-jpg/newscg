@@ -1,0 +1,212 @@
+/* ==========================================================================
+   NewsCG Broadcast Studio Console — Refined Hardware-Inspired Dark UI
+   ========================================================================== */
+
+.sc-root {
+  min-height: 100vh;
+  height: 100vh;
+  background: #0a0c10;
+  color: #e6ebf2;
+  display: flex;
+  flex-direction: column;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow: hidden;
+}
+
+.sc-mono {
+  font-family: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Header */
+.sc-header {
+  height: 48px;
+  flex-shrink: 0;
+  background: #101319;
+  border-bottom: 2px solid #222732;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: border-color 160ms ease;
+}
+
+.sc-header.is-on-air {
+  border-bottom-color: #dc2626;
+}
+
+/* Monitor backdrops */
+.sc-canvas-studio {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("/templates/studio-reference.png");
+  background-size: cover;
+  background-position: center;
+}
+
+.sc-canvas-studio::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 10, 15, 0.34);
+}
+
+.sc-canvas-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-color: #0d1016;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(255, 255, 255, 0.035) 75%);
+  background-size: 40px 40px;
+  background-position: 0 0, 0 20px, 20px -20px, -20px 0;
+}
+
+.sc-safe-title {
+  position: absolute;
+  inset: 5% 5%;
+  border: 1px dashed rgba(255, 255, 255, 0.09);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Tactile console flash */
+@keyframes scKeyFlash {
+  0% {
+    filter: brightness(1.3);
+    transform: scale(0.985);
+  }
+  100% {
+    filter: brightness(1);
+    transform: scale(1);
+  }
+}
+
+.sc-flashed {
+  animation: scKeyFlash 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Surface helpers */
+.sc-panel {
+  background: #11141b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+}
+
+.sc-panel-head {
+  height: 36px;
+  padding: 0 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sc-input {
+  width: 100%;
+  background: #0b0d12;
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 4px;
+  padding: 7px 10px;
+  font-size: 13px;
+  outline: none;
+  transition: border-color 140ms ease;
+}
+
+.sc-input:focus {
+  border-color: rgba(245, 158, 11, 0.7);
+}
+
+/* Lobby layout */
+.sc-lobby {
+  min-height: 100vh;
+  background: #0a0c10;
+  color: #e6ebf2;
+  display: flex;
+  flex-direction: column;
+}
+
+.sc-session-card {
+  position: relative;
+  background: #11141b;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  overflow: hidden;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.sc-session-card:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  background: #151923;
+}
+
+.sc-session-card.is-on-air {
+  border-color: rgba(220, 38, 38, 0.45);
+}
+
+.sc-session-tally {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sc-session-card.is-on-air .sc-session-tally {
+  background: #dc2626;
+}
+
+.sc-session-card.is-connected:not(.is-on-air) .sc-session-tally {
+  background: #16a34a;
+}
+
+/* Enlarged tactile pads */
+.sc-pad {
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0c0f15;
+  padding: 12px 14px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 92px;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sc-pad:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.22);
+  background: #141923;
+}
+
+.sc-pad.is-active {
+  background: #12241a;
+  border-color: #16a34a;
+}
+
+.sc-pad.is-diff {
+  background: #241b0c;
+  border-color: #d97706;
+}
+
+.sc-pad.is-danger {
+  background: #261215;
+  border-color: #dc2626;
+}
+
+.sc-pad.is-accent {
+  background: #1a1f2b;
+  border-color: rgba(255, 255, 255, 0.25);
+}

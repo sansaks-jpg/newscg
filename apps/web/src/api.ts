@@ -1,5 +1,14 @@
 const headers = { "Content-Type": "application/json" };
 let fallbackSequence = 0;
+let activeSessionId: string | null = null;
+
+export function setActiveSessionId(sessionId: string | null) {
+  activeSessionId = sessionId && sessionId !== "default" ? sessionId : null;
+}
+
+export function getActiveSessionId(): string | null {
+  return activeSessionId;
+}
 
 function createIdempotencyKey(): string {
   const requestCrypto = globalThis.crypto;
@@ -14,7 +23,8 @@ function createIdempotencyKey(): string {
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, { ...options, headers: { ...headers, ...options.headers } });
+  const sessionHeader: Record<string, string> = activeSessionId ? { "X-NewsCG-Session": activeSessionId } : {};
+  const response = await fetch(path, { ...options, headers: { ...headers, ...sessionHeader, ...options.headers } });
   if (!response.ok) {
     const body = await response.json().catch(() => ({ error: `HTTP ${response.status}` }));
     throw new Error(body.error || `HTTP ${response.status}`);

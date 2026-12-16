@@ -29,8 +29,21 @@ import type {
   TimezoneMode
 } from "@newscg/shared";
 import { bccMasterOverlayPatchSchema, broadcastLogoUploadSpec, defaultHeadlineDefaults, defaultMasterOverlayState, getGraphicFieldLimit, headlineDefaultsSchema, masterOverlayPatchSchema, masterControlPatch, selectBroadcastColorTheme, selectBroadcastTemplate, usesGlobalTickerTemplate } from "@newscg/shared";
-import { api, mutate } from "./api";
+import { api, mutate, setActiveSessionId } from "./api";
 import { subscribeLiveStream } from "./liveStream";
+import { SessionsLobby } from "./SessionsLobby";
+import { StudioConsole } from "./StudioConsole";
+import {
+  loadCanvasBackdrop,
+  loadEnlargedPadMode,
+  loadUiMode,
+  saveCanvasBackdrop,
+  saveEnlargedPadMode,
+  saveUiMode,
+  type CanvasBackdrop,
+  type EnlargedPadMode,
+  type UiMode
+} from "./uiPreferences";
 import { createFieldReporterGraphic, createNewsAnchorGraphic, defaultNewsAnchorDefaults, defaultReporterDefaults, newsAnchorDefaultsSchema, reporterDefaultsSchema } from "@newscg/shared";
 import TemplatePreview from "./TemplatePreview";
 import Liputan7Preview from "./Liputan7Preview";
@@ -114,6 +127,14 @@ export default function App() {
   }
 
   const [view, setView] = useState<View>("editor");
+  const [uiMode, setUiMode] = useState<UiMode>(() => loadUiMode());
+  const [canvasBackdrop, setCanvasBackdrop] = useState<CanvasBackdrop>(() => loadCanvasBackdrop());
+  const [enlargedPadMode, setEnlargedPadMode] = useState<EnlargedPadMode>(() => loadEnlargedPadMode());
+  const [studioSessionId, setStudioSessionId] = useState<string | null>(() => {
+    const param = new URLSearchParams(window.location.search).get("session")?.trim();
+    return param || null;
+  });
+  const [studioInitialTab, setStudioInitialTab] = useState<"kontrol" | "rundown" | "settings">("kontrol");
   const [rundowns, setRundowns] = useState<Rundown[]>([]);
   const [activeId, setActiveId] = useState(() => localStorage.getItem("newscg-active-rundown") || "");
   useEffect(() => { if (activeId) localStorage.setItem("newscg-active-rundown", activeId); }, [activeId]);
@@ -127,7 +148,36 @@ export default function App() {
   const [toast, setToast] = useState("");
   const reloadSequence = useRef(0);
 
-  const active = rundowns.find((r) => r.id === activeId) || rundowns[0] || defaultFallbackRundown;
+  const handleChangeUiMode = useCallback((mode: UiMode) => {
+    setUiMode(mode);
+    saveUiMode(mode);
+    if (mode === "classic") {
+      setActiveSessionId(null);
+      setToast("Beralih ke Tampilan Klasik (UI Lama)");
+    } else {
+      setToast("Beralih ke Konsol Studio Baru");
+    }
+  }, []);
+
+  const handleChangeCanvasBackdrop = useCallback((backdrop: CanvasBackdrop) => {
+    setCanvasBackdrop(backdrop);
+    saveCanvasBackdrop(backdrop);
+    setToast(backdrop === "studio" ? "Latar kanvas: Ilustrasi Studio" : "Latar kanvas: Grid Transparan");
+  }, []);
+
+  const handleChangeEnlargedPadMode = useCallback((mode: EnlargedPadMode) => {
+    setEnlargedPadMode(mode);
+    saveEnlargedPadMode(mode);
+  }, []);
+
+  const activeSession = uiMode === "studio" ? studioSessionId : null;
+  setActiveSessionId(activeSession);
+
+  const active =
+    (activeSession ? rundowns.find((r) => r.id === activeSession) : null) ||
+    rundowns.find((r) => r.id === activeId) ||
+    rundowns[0] ||
+    defaultFallbackRundown;
 
   const masterRef = useRef(master);
   masterRef.current = master;
@@ -217,14 +267,14 @@ export default function App() {
           }, 2000);
         }
       }
-    });
+    }, activeSession);
 
     return () => {
       unsubscribe();
       clearSsePoll();
       if (disconnectTimer !== null) clearTimeout(disconnectTimer);
     };
-  }, [reload]);
+  }, [reload, activeSession]);
 
   async function updateMaster(patch: Partial<MasterOverlayState>) {
     try {
@@ -257,14 +307,114 @@ export default function App() {
     });
   }, [updateMasterCallback, reload]);
 
-  async function copyOutputUrl() {
-    const url = `${window.location.origin}/output`;
+  async function copyOutputUrl(sessionId?: string | null) {
+    const query = sessionId && sessionId !== "default" ? `?session=${encodeURIComponent(sessionId)}` : "";
+    const url = `${window.location.origin}/output${query}`;
     const ok = await copyToClipboard(url);
     if (ok) {
       setToast(`Output URL disalin: ${url}`);
     } else {
       setToast(`Gagal menyalin otomatis. Silakan salin manual: ${url}`);
     }
+  }
+
+  // NEW STUDIO CONSOLE UI (Default in browsers; user can switch to Classic UI anytime in Settings)
+  if (uiMode === "studio") {
+    const selectedRundown = studioSessionId ? rundowns.find((r) => r.id === studioSessionId) : null;
+    if (!studioSessionId || !selectedRundown) {
+      return (
+        <>
+          <SessionsLobby
+            rundowns={rundowns}
+            onOpenSession={(id) => {
+              setStudioInitialTab("kontrol");
+              setStudioSessionId(id);
+              setActiveId(id);
+            }}
+            onOpenSettings={() => {
+              const target = rundowns[0]?.id || active.id;
+              setStudioInitialTab("settings");
+              setStudioSessionId(target);
+              setActiveId(target);
+            }}
+            onRefresh={reload}
+            onCopyOutputUrl={(id) => copyOutputUrl(id)}
+            onToast={setToast}
+          />
+          {toast && (
+            <div className="toast" role="status">
+              <span>{toast}</span>
+              <button onClick={() => setToast("")}>
+                <X size={14} />
+              </button>
+            </div>
+          )}
+        </>
+      );
+    }
+
+    return (
+      <>
+        <StudioConsole
+          key={`${selectedRundown.id}-${studioInitialTab}`}
+          rundown={selectedRundown}
+          live={live}
+          master={master}
+          canvasBackdrop={canvasBackdrop}
+          enlargedPadMode={enlargedPadMode}
+          onChangeEnlargedPadMode={handleChangeEnlargedPadMode}
+          onBackToSessions={() => {
+            setStudioSessionId(null);
+            setStudioInitialTab("kontrol");
+          }}
+          onUpdateMaster={updateMaster}
+          onRefresh={reload}
+          onLiveChange={setLive}
+          onCopyOutputUrl={(id) => copyOutputUrl(id)}
+          onToast={setToast}
+          initialTab={studioInitialTab}
+          renderRundownTab={() => (
+            <Preparation
+              rundown={selectedRundown}
+              rundowns={rundowns}
+              onRundown={(id) => {
+                setStudioSessionId(id);
+                setActiveId(id);
+              }}
+              reload={reload}
+              toast={setToast}
+              master={master}
+              live={live}
+              onSetup={() => setShowSetupModal(true)}
+            />
+          )}
+          renderSettingsTab={() =>
+            settings ? (
+              <SettingsView
+                value={settings}
+                master={master}
+                live={live}
+                onUpdateMaster={updateMaster}
+                onSaved={reload}
+                toast={setToast}
+                uiMode={uiMode}
+                onChangeUiMode={handleChangeUiMode}
+                canvasBackdrop={canvasBackdrop}
+                onChangeCanvasBackdrop={handleChangeCanvasBackdrop}
+              />
+            ) : null
+          }
+        />
+        {toast && (
+          <div className="toast" role="status">
+            <span>{toast}</span>
+            <button onClick={() => setToast("")}>
+              <X size={14} />
+            </button>
+          </div>
+        )}
+      </>
+    );
   }
 
   const status =
@@ -326,7 +476,7 @@ export default function App() {
           <div className="output-url-box">
             <button
               className="copy-url-btn"
-              onClick={copyOutputUrl}
+              onClick={() => void copyOutputUrl()}
               title="Salin URL output untuk vMix/OBS Web Browser"
             >
               <Globe size={13} />
@@ -393,9 +543,12 @@ export default function App() {
             master={master}
             live={live}
             onUpdateMaster={updateMaster}
-
             onSaved={reload}
             toast={setToast}
+            uiMode={uiMode}
+            onChangeUiMode={handleChangeUiMode}
+            canvasBackdrop={canvasBackdrop}
+            onChangeCanvasBackdrop={handleChangeCanvasBackdrop}
           />
         )}
       </main>
@@ -790,7 +943,11 @@ function SettingsView({
   onUpdateMaster,
 
   onSaved,
-  toast
+  toast,
+  uiMode,
+  onChangeUiMode,
+  canvasBackdrop,
+  onChangeCanvasBackdrop
 }: {
   value: AppSettings;
   master: MasterOverlayState;
@@ -799,6 +956,10 @@ function SettingsView({
 
   onSaved: () => Promise<void>;
   toast: (s: string) => void;
+  uiMode: UiMode;
+  onChangeUiMode: (mode: UiMode) => void;
+  canvasBackdrop: CanvasBackdrop;
+  onChangeCanvasBackdrop: (backdrop: CanvasBackdrop) => void;
 }) {
   const [form, setForm] = useState<AppSettings>(value);
   const [masterForm, setMasterForm] = useState<MasterOverlayState>(master);
@@ -1071,6 +1232,72 @@ function SettingsView({
           </button>
         }
       />
+      <div className="settings-card" style={{ marginBottom: 14 }}>
+        <h3>
+          <LayoutList size={17} />
+          Tampilan Konsol & Latar Kanvas
+        </h3>
+        <p>
+          Pilih antarmuka operator yang nyaman digunakan. Perubahan langsung aktif tanpa mengganggu siaran ON AIR.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div style={{ padding: 12, background: "#0c1018", borderRadius: 6, border: "1px solid #1c2638" }}>
+            <strong style={{ display: "block", fontSize: 12, color: "#f1f5f9", marginBottom: 6 }}>
+              Mode Antarmuka (UI/UX)
+            </strong>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => onChangeUiMode("studio")}
+                className={uiMode === "studio" ? "primary-small" : "test-btn"}
+                style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
+              >
+                Konsol Studio Baru (Default)
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeUiMode("classic")}
+                className={uiMode === "classic" ? "primary-small" : "test-btn"}
+                style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
+              >
+                Tampilan Klasik (UI Lama)
+              </button>
+            </div>
+            <small style={{ display: "block", color: "#8b95a5", marginTop: 6, fontSize: 11 }}>
+              Konsol Studio Baru memisahkan setiap rundown menjadi sesi mandiri dengan URL Output terpisah.
+            </small>
+          </div>
+
+          <div style={{ padding: 12, background: "#0c1018", borderRadius: 6, border: "1px solid #1c2638" }}>
+            <strong style={{ display: "block", fontSize: 12, color: "#f1f5f9", marginBottom: 6 }}>
+              Latar Kanvas Monitor (Konsol Studio Baru)
+            </strong>
+            <div style={{ display: "flex", gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => onChangeCanvasBackdrop("studio")}
+                className={canvasBackdrop === "studio" ? "primary-small" : "test-btn"}
+                style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
+              >
+                Ilustrasi Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeCanvasBackdrop("grid")}
+                className={canvasBackdrop === "grid" ? "primary-small" : "test-btn"}
+                style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
+              >
+                Grid Transparan
+              </button>
+            </div>
+            <small style={{ display: "block", color: "#8b95a5", marginTop: 6, fontSize: 11 }}>
+              Hanya memengaruhi monitor Preview/Program di operator. Layar /output OBS/vMix tetap 100% transparan.
+            </small>
+          </div>
+        </div>
+      </div>
+
       <div className="settings-grid">
         {/* 1. KARTU PENGATURAN DEFAULT SIARAN (LOGO, NAMA BERITA TICKER, & ISI TICKER) */}
         <div className="settings-card broadcast-defaults-card">
