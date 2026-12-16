@@ -1276,19 +1276,19 @@ function SettingsView({
             <div style={{ display: "flex", gap: 8 }}>
               <button
                 type="button"
+                onClick={() => onChangeCanvasBackdrop("grid")}
+                className={canvasBackdrop === "grid" ? "primary-small" : "test-btn"}
+                style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
+              >
+                Transparan / Grid (Default)
+              </button>
+              <button
+                type="button"
                 onClick={() => onChangeCanvasBackdrop("studio")}
                 className={canvasBackdrop === "studio" ? "primary-small" : "test-btn"}
                 style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
               >
                 Ilustrasi Studio
-              </button>
-              <button
-                type="button"
-                onClick={() => onChangeCanvasBackdrop("grid")}
-                className={canvasBackdrop === "grid" ? "primary-small" : "test-btn"}
-                style={{ marginTop: 0, flex: 1, justifyContent: "center" }}
-              >
-                Grid Transparan
               </button>
             </div>
             <small style={{ display: "block", color: "#8b95a5", marginTop: 6, fontSize: 11 }}>

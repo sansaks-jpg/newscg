@@ -36,7 +36,7 @@ export function loadCanvasBackdrop(): CanvasBackdrop {
   } catch {
     // storage unavailable
   }
-  return "studio";
+  return "grid";
 }
 
 export function saveCanvasBackdrop(backdrop: CanvasBackdrop): void {
