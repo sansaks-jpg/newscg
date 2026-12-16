@@ -8,10 +8,12 @@ import type {
 import {
   broadcastLogoUploadSpec,
   masterControlPatch,
+  selectBroadcastColorTheme,
   selectBroadcastTemplate,
   usesGlobalTickerTemplate
 } from "@newscg/shared";
 import { Liputan7Settings } from "../../Liputan7Settings";
+import { BroadcastColorThemePicker } from "../../VisualTemplatePicker";
 
 const TEMPLATES: ReadonlyArray<{ id: BroadcastTemplateId; name: string; desc: string }> = [
   { id: "liputan7", name: "Liputan 7", desc: "Burgundy–Ivory modern, ticker per-rundown + cuaca" },
@@ -145,6 +147,18 @@ export function TemplateSettingsPanel({
         </div>
       )}
 
+      {(!draft.broadcastTemplate || draft.broadcastTemplate === "cnn") && (
+        <div className="p-3 rounded bg-[#0e1117] border border-[#252b37]">
+          <BroadcastColorThemePicker
+            value={draft.colorTheme}
+            disabled={saving}
+            onChange={(colorTheme) =>
+              setDraft((cur) => selectBroadcastColorTheme(cur, colorTheme))
+            }
+          />
+        </div>
+      )}
+
       {/* Brand & Timezone */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
@@ -263,16 +277,58 @@ export function TemplateSettingsPanel({
       </div>
 
       {usesGlobalTickerTemplate(draft.broadcastTemplate) && (
-        <div className="border-t border-[#252b37] pt-4">
-          <label className="block text-[11.5px] text-[#8b95a5] mb-1">
-            Teks Ticker Global ({(draft.broadcastTemplate || "bcc").toUpperCase()})
-          </label>
-          <textarea
-            rows={2}
-            value={draft.tickerText || ""}
-            onChange={(e) => setDraft((d) => ({ ...d, tickerText: e.target.value }))}
-            className="sc-input"
-          />
+        <div className="border-t border-[#252b37] pt-4 flex flex-col gap-3">
+          <div>
+            <label className="block text-[11.5px] text-[#8b95a5] mb-1">
+              Teks Ticker Global ({(draft.broadcastTemplate || "bcc").toUpperCase()})
+            </label>
+            <textarea
+              rows={2}
+              value={draft.tickerText || ""}
+              onChange={(e) => setDraft((d) => ({ ...d, tickerText: e.target.value }))}
+              className="sc-input"
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11.5px] text-[#8b95a5]">
+                Kecepatan Ticker Global
+              </label>
+              <span className="sc-mono text-[11px] text-[#cbd5e1]">
+                {draft.tickerSpeed ?? 85} px/s
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="range"
+                min={30}
+                max={250}
+                step={5}
+                value={draft.tickerSpeed ?? 85}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    tickerSpeed: Math.max(30, Math.min(250, Number(e.target.value) || 85))
+                  }))
+                }
+                className="flex-1 accent-[#2563eb]"
+              />
+              <input
+                type="number"
+                min={30}
+                max={250}
+                step={5}
+                value={draft.tickerSpeed ?? 85}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    tickerSpeed: Math.max(30, Math.min(250, Number(e.target.value) || 85))
+                  }))
+                }
+                className="sc-input w-20 text-right sc-mono"
+              />
+            </div>
+          </div>
         </div>
       )}
     </div>

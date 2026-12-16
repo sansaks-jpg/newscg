@@ -1,3 +1,4 @@
+import { defaultMasterOverlayState } from "@newscg/shared";
 import type { LiveState, OverlayEvent } from "@newscg/shared";
 
 export type StreamRole = "output" | "monitor";
@@ -14,11 +15,14 @@ export interface StreamListener {
   onStatus?: (status: StreamStatus) => void;
 }
 
+type SyncOverlayEvent = Extract<OverlayEvent, { type: "SYNC" }>;
+
 interface RoleConnection {
   listeners: Set<StreamListener>;
   status: StreamStatus;
-  lastSyncEvent: OverlayEvent | null;
+  lastSyncEvent: SyncOverlayEvent | null;
   lastLiveState: LiveState | null;
+  requestSync: () => void;
   dispose: () => void;
 }
 
@@ -29,10 +33,73 @@ function normalizeSessionId(sessionId?: string | null): string {
   return trimmed ? trimmed : "default";
 }
 
+function foldSyncEvent(current: SyncOverlayEvent | null, event: OverlayEvent): SyncOverlayEvent | null {
+  switch (event.type) {
+    case "SYNC":
+      return event;
+    case "TAKE":
+    case "SWITCH_DETAIL":
+      return {
+        type: "SYNC",
+        onAir: true,
+        graphic: event.graphic,
+        fields: event.fields,
+        master: event.master,
+        revision: event.revision ?? current?.revision
+      };
+    case "UPDATE":
+      if (!current) return current;
+      return {
+        ...current,
+        fields: current.onAir && current.graphic?.id === event.graphicId ? event.fields : current.fields,
+        master: event.master,
+        revision: event.revision ?? current.revision
+      };
+    case "MASTER_UPDATE":
+      return {
+        type: "SYNC",
+        onAir: current?.onAir ?? false,
+        graphic: current?.graphic ?? null,
+        fields: current?.fields ?? null,
+        master: event.master,
+        revision: event.revision ?? current?.revision
+      };
+    case "CLEAR":
+      return {
+        type: "SYNC",
+        onAir: false,
+        graphic: null,
+        fields: null,
+        master: event.master,
+        revision: event.revision ?? current?.revision
+      };
+    case "CLEAR_ALL":
+    case "CLEAR_ALL_IMMEDIATE":
+    case "CLEAR_ALL_ANIMATED":
+      return {
+        type: "SYNC",
+        onAir: false,
+        graphic: null,
+        fields: null,
+        master: {
+          ...(current?.master ?? defaultMasterOverlayState),
+          showLogo: false,
+          showTicker: false,
+          showLiveBadge: false,
+          showProgramLogo: false,
+          showWeather: false
+        },
+        revision: event.revision ?? current?.revision
+      };
+    case "LIVE_STATE":
+      return current;
+  }
+}
+
 function createRoleConnection(role: StreamRole, sessionId: string): RoleConnection {
   const listeners = new Set<StreamListener>();
   let status: StreamStatus = { connected: false, transport: "connecting" };
-  let lastSyncEvent: OverlayEvent | null = null;
+  let lastSyncEvent: SyncOverlayEvent | null = null;
   let lastLiveState: LiveState | null = null;
 
   let disposed = false;
@@ -54,9 +121,10 @@ function createRoleConnection(role: StreamRole, sessionId: string): RoleConnecti
   };
 
   const dispatchEvent = (event: OverlayEvent) => {
-    if (event.type === "SYNC") {
-      lastSyncEvent = event;
-      conn.lastSyncEvent = event;
+    const nextSync = foldSyncEvent(lastSyncEvent, event);
+    if (nextSync !== lastSyncEvent) {
+      lastSyncEvent = nextSync;
+      conn.lastSyncEvent = nextSync;
     }
     if (event.type === "LIVE_STATE") {
       lastLiveState = event.state;
@@ -213,6 +281,15 @@ function createRoleConnection(role: StreamRole, sessionId: string): RoleConnecti
     status,
     lastSyncEvent,
     lastLiveState,
+    requestSync: () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        try {
+          ws.send("sync");
+        } catch {
+          // ignore
+        }
+      }
+    },
     dispose: () => {
       disposed = true;
       clearTimers();
@@ -243,6 +320,7 @@ export function subscribeLiveStream(role: StreamRole, listener: StreamListener, 
   const sid = normalizeSessionId(sessionId);
   const key = `${role}:${sid}`;
   let conn = connections.get(key);
+  const existed = Boolean(conn);
   if (!conn) {
     conn = createRoleConnection(role, sid);
     connections.set(key, conn);
@@ -252,6 +330,7 @@ export function subscribeLiveStream(role: StreamRole, listener: StreamListener, 
   listener.onStatus?.(conn.status);
   if (conn.lastSyncEvent) listener.onEvent?.(conn.lastSyncEvent);
   if (conn.lastLiveState) listener.onLiveState?.(conn.lastLiveState);
+  if (existed) conn.requestSync();
 
   return () => {
     const active = connections.get(key);

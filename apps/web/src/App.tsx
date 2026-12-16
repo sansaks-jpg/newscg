@@ -243,6 +243,11 @@ export default function App() {
     };
 
     const unsubscribe = subscribeLiveStream("monitor", {
+      onEvent: (event) => {
+        if ("master" in event && event.master) {
+          setMaster(event.master);
+        }
+      },
       onLiveState: (next) => {
         if (disconnectTimer !== null) {
           clearTimeout(disconnectTimer);
@@ -407,7 +412,10 @@ export default function App() {
               onBackToSessions={() => navigateStudio({ kind: "lobby" })}
               onUpdateMaster={updateMaster}
               onRefresh={reload}
-              onLiveChange={setLive}
+              onLiveChange={(next) => {
+                liveReadSequence.current += 1;
+                setLive(next);
+              }}
               onCopyOutputUrl={(id) => copyOutputUrl(id)}
               onToast={setToast}
             />

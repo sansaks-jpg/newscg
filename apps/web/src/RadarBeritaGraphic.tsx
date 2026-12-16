@@ -30,7 +30,7 @@ export function RadarBeritaGraphic({
 
   const showProgramLogo = Boolean(master.showLogo || master.showProgramLogo);
   const logoLayer = useLayerPresence(showProgramLogo, broadcastMotion.logoOutMs + 20);
-  const liveLayer = useLayerPresence(Boolean(!exitAll && master.showLiveBadge), broadcastMotion.liveOutMs + 20);
+  const liveLayer = useLayerPresence(Boolean(master.showLiveBadge), broadcastMotion.liveOutMs + 20);
   const tickerLayer = useLayerPresence(master.showTicker, broadcastMotion.tickerOutMs + 20);
   const exitClass = isExiting ? "cg-exit" : "";
 
@@ -219,7 +219,7 @@ export function RadarBeritaGraphic({
 
         {/* Layer Konten (Kicker Tab + Headline Plate + Subline Plate) */}
         {hasContent && (
-          <div key={contentKey} className={`cg-content-layer ${kickerLayer.present && !isCredits ? "cg-has-topic" : ""} ${exitClass}`}>
+          <div key={contentKey} className={`cg-content-layer ${(kickerLayer.present || (isExiting && shouldShowKicker)) && !isCredits ? "cg-has-topic" : ""} ${exitClass}`}>
             {logoLayer.present && (
               <div className="cg-logo-space" aria-hidden="true" />
             )}

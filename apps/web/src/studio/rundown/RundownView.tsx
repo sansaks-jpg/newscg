@@ -358,7 +358,12 @@ export function RundownView({
         await onUpdateMaster({
           tickerText: cleaned,
           tickerSpeed: speed,
-          ...(applyLive ? { showTicker: true } : {})
+          ...(applyLive
+            ? {
+                showTicker: true,
+                tickerRevision: (master.tickerRevision ?? 0) + 1
+              }
+            : {})
         });
         onToast(
           applyLive

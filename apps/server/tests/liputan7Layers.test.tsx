@@ -345,4 +345,41 @@ describe("package selection and local gallery", () => {
     expect(streams).toHaveLength(0);
     expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/weather"))).toBe(true);
   });
+
+  it("renders CREDITS inside .l7-title-copy and animates .l7-topic out on live UPDATE", async () => {
+    await act(async () => root.render(createElement(OverlayWindow)));
+    const creditsGraphic: GraphicItem = {
+      ...graphic,
+      id: "g-credits",
+      templateType: "CREDITS",
+      draftFields: { creditList: "PRODUSER: BUDI SANTOSO\nEDITOR: SITI RAHMA" }
+    };
+    await send({ type: "SYNC", onAir: true, graphic: creditsGraphic, fields: creditsGraphic.draftFields, master });
+    await advance(liputan7Motion.panelInMs);
+
+    const creditsInCopy = element(".l7-title-viewport .l7-title-copy .l7-credits.cg-credit-box");
+    expect(creditsInCopy).not.toBeNull();
+    expect(creditsInCopy?.textContent).toContain("BUDI SANTOSO");
+
+    // Switch to a topic graphic and toggle topic OFF via live UPDATE -> animates out before unmount
+    const topicFields = { ...fields, kicker: "HIGHLIGHT", showTopic: "true" };
+    await send({ type: "TAKE", graphic: { ...graphic, draftFields: topicFields }, fields: topicFields, master });
+    await advance(liputan7Motion.retainMs + liputan7Motion.panelInMs);
+    expect(element(".l7-topic")?.textContent).toBe("HIGHLIGHT");
+    expect(element(".l7-topic")?.classList.contains("l7-out")).toBe(false);
+
+    await send({
+      type: "UPDATE",
+      graphicId: graphic.id,
+      fields: { ...fields, kicker: "", showTopic: "false" },
+      master
+    });
+    const exitingTopic = element(".l7-topic");
+    expect(exitingTopic).not.toBeNull();
+    expect(exitingTopic?.classList.contains("l7-out")).toBe(true);
+    expect(getComputedStyle(exitingTopic!).animation).toContain("l7-location-out");
+
+    await advance(liputan7Motion.locationOutMs + 20);
+    expect(element(".l7-topic")).toBeNull();
+  });
 });

@@ -24,7 +24,7 @@ export function AutoSquishText({ text, className, minScale = 0.72, fillHeight, m
       if (disposed || !container || !span || !container.clientWidth) return;
       // Use layout pixels so preview scaling never changes the text fit.
       span.style.transform = "none";
-      span.style.fontSize = "inherit";
+      span.style.fontSize = "";
       const width = container.clientWidth;
       const natural = span.scrollWidth;
       const floor = Math.max(0.1, Math.min(1, minScale));
@@ -74,8 +74,26 @@ export function AutoSquishText({ text, className, minScale = 0.72, fillHeight, m
     const observer = new ResizeObserver(() => {
       if (!disposed) adjust();
     });
-    if (containerRef.current) observer.observe(containerRef.current);
-    return () => { disposed = true; observer.disconnect(); };
+    const container = containerRef.current;
+    if (container) observer.observe(container);
+    // Re-measure when an ancestor switches typography classes (e.g. headline-row <-> headline-row-single)
+    // even if span.style.fontSize was previously pinned to a pixel value.
+    let mutationObserver: MutationObserver | null = null;
+    if (container && typeof MutationObserver !== "undefined") {
+      mutationObserver = new MutationObserver(() => {
+        if (!disposed) adjust();
+      });
+      let ancestor: HTMLElement | null = container.parentElement;
+      for (let depth = 0; depth < 2 && ancestor; depth++) {
+        mutationObserver.observe(ancestor, { attributes: true, attributeFilter: ["class", "style"] });
+        ancestor = ancestor.parentElement;
+      }
+    }
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      mutationObserver?.disconnect();
+    };
   }, [text, minScale, fillHeight, maxVerticalScale, className]);
   return (
     <div ref={containerRef} className={className} style={{ width: "100%", minWidth: 0,

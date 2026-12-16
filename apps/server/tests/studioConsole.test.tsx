@@ -7,8 +7,9 @@ import type { LiveState, MasterOverlayState, Rundown } from "@newscg/shared";
 import { StudioConsole } from "../../web/src/studio/StudioConsole";
 import { SessionsLobby } from "../../web/src/studio/lobby/SessionsLobby";
 
+const broadcastGraphicSpy = vi.fn((_props: any) => null);
 vi.mock("../../web/src/BroadcastGraphic", () => ({
-  BroadcastGraphic: () => null
+  BroadcastGraphic: (props: any) => broadcastGraphicSpy(props)
 }));
 
 let root: Root;
@@ -108,6 +109,7 @@ function findButton(label: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  broadcastGraphicSpy.mockClear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "EventSource",
@@ -407,5 +409,159 @@ describe("Studio Console end-to-end safety", () => {
 
     await act(async () => findButton("UI Klasik").click());
     expect(onSwitchClassicUi).toHaveBeenCalledTimes(1);
+  });
+
+  it("StudioMonitor uses overlay-stage-1080, caps outputFps to 30, and keeps safe-title outside data-broadcast-motion", async () => {
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: baseLive,
+          master: { ...baseMaster, outputFps: 60 },
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    const stages = host.querySelectorAll(".overlay-stage-1080[data-broadcast-motion]");
+    expect(stages.length).toBe(2);
+
+    const safeTitles = Array.from(host.querySelectorAll(".sc-safe-title"));
+    expect(safeTitles.length).toBe(2);
+    for (const safeTitle of safeTitles) {
+      expect(safeTitle.closest("[data-broadcast-motion]")).toBeNull();
+    }
+
+    expect(broadcastGraphicSpy).toHaveBeenCalled();
+    for (const [props] of broadcastGraphicSpy.mock.calls) {
+      expect(props.master.outputFps).toBe(30);
+    }
+  });
+
+  it("updates both showLogo and showProgramLogo on non-liputan7 logo toggle and sets showWeather on All Live", async () => {
+    const onUpdateMaster = vi.fn(async () => {});
+    const cnnMaster: MasterOverlayState = {
+      ...baseMaster,
+      broadcastTemplate: "cnn",
+      showLogo: true,
+      showProgramLogo: true,
+      showTicker: false,
+      showLiveBadge: false,
+      showWeather: false
+    };
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: baseLive,
+          master: cnnMaster,
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster,
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    // Toggle Logo off (hotkey 1) then Apply Master (hotkey m)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
+    });
+    expect(onUpdateMaster).toHaveBeenCalledWith(
+      expect.objectContaining({ showLogo: false, showProgramLogo: false })
+    );
+
+    onUpdateMaster.mockClear();
+
+    // All Live (5) sets showWeather: true on non-liputan7 templates too
+    await act(async () => {
+      findButton("All Live (5)").click();
+    });
+    expect(onUpdateMaster).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showLogo: true,
+        showProgramLogo: true,
+        showTicker: true,
+        showWeather: true
+      })
+    );
+  });
+
+  it("Escape inside open HotkeysModal closes modal without clearing live CG", async () => {
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: { ...baseLive, onAirGraphicId: "gr-1" },
+          master: baseMaster,
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    const hotkeysBtn = host.querySelector<HTMLButtonElement>('button[title="Pintasan Keyboard (?)"]');
+    expect(hotkeysBtn).not.toBeNull();
+    await act(async () => { hotkeysBtn!.click(); });
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    fetchMock.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const clearCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/live/clear"));
+    expect(clearCalls.length).toBe(0);
   });
 });

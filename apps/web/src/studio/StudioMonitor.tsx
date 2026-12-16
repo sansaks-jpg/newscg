@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { MasterOverlayState, TemplateType } from "@newscg/shared";
 import { BroadcastGraphic } from "../BroadcastGraphic";
 import type { CanvasBackdrop } from "../uiPreferences";
@@ -31,23 +31,38 @@ export function StudioMonitor({
   isLiveActive = false
 }: StudioMonitorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [scale, setScale] = useState(0.3);
+  const [scale, setScale] = useState(0.2);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el) return;
     const update = () => {
-      const w = el.getBoundingClientRect().width;
-      if (w > 0) setScale(w / 1920);
+      let w = el.clientWidth;
+      let h = el.clientHeight;
+      if (w <= 0 || h <= 0) {
+        const rect = el.getBoundingClientRect();
+        w = rect.width;
+        h = rect.height;
+      }
+      if (w > 0 && h > 0) {
+        const s = Math.min(w / 1920, h / 1080);
+        setScale((prev) => (Math.abs(prev - s) > 0.001 ? s : prev));
+      } else if (w > 0) {
+        const s = w / 1920;
+        setScale((prev) => (Math.abs(prev - s) > 0.001 ? s : prev));
+      }
     };
     update();
+    let ro: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
-      const ro = new ResizeObserver(update);
+      ro = new ResizeObserver(update);
       ro.observe(el);
-      return () => ro.disconnect();
     }
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, []);
 
   const isPreview = kind === "preview";
@@ -75,24 +90,28 @@ export function StudioMonitor({
       </div>
 
       <div ref={containerRef} className="relative w-full aspect-video bg-[#090b10] overflow-hidden">
+        <div className={canvasBackdrop === "studio" ? "sc-canvas-studio" : "sc-canvas-grid"} />
+        <div className="sc-safe-title" />
         <div
+          className="overlay-stage-1080"
           data-broadcast-motion
           style={{
             width: 1920,
             height: 1080,
             transform: `scale(${scale})`,
             transformOrigin: "top left",
-            pointerEvents: "none",
-            position: "relative"
+            position: "absolute",
+            left: 0,
+            top: 0,
+            overflow: "hidden",
+            pointerEvents: "none"
           }}
         >
-          <div className={canvasBackdrop === "studio" ? "sc-canvas-studio" : "sc-canvas-grid"} />
-          <div className="sc-safe-title" />
           {!blackout && (
             <BroadcastGraphic
               type={type}
               fields={fields}
-              master={master}
+              master={{ ...master, outputFps: 30 }}
               isExiting={isExiting}
               exitAll={exitAll}
               contentKey={contentKey}

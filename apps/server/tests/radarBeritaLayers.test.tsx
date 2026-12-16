@@ -428,4 +428,26 @@ describe("Radar Berita Template ('output' and 'preview')", () => {
     ]));
     expect(host.textContent).toContain("Cuaca: OFF");
   });
+
+  it("renders Radar Berita CREDITS inside .radar-credits animation wrapper and animates out on CLEAR", async () => {
+    await act(async () => { root.render(createElement(OverlayWindow)); });
+    const creditsGraphic: GraphicItem = {
+      ...graphic,
+      id: "radar-credits-1",
+      templateType: "CREDITS",
+      draftFields: { creditList: "REPORTER: DINA KUSUMA\nEDITOR: BAGUS PRATAMA" }
+    };
+    await send({ type: "SYNC", onAir: true, graphic: creditsGraphic, fields: creditsGraphic.draftFields, master });
+    await advance(broadcastMotion.panelInMs);
+
+    const creditsEl = element(".radar-berita-template .cg-headline-plate.single-layout.credits .radar-credits.cg-credit-box");
+    expect(creditsEl).not.toBeNull();
+    expect(creditsEl?.textContent).toContain("DINA KUSUMA");
+
+    await send({ type: "CLEAR", master });
+    expect(element(".cg-content-layer")?.classList.contains("cg-exit")).toBe(true);
+    expect(element(".radar-berita-template .cg-exit .radar-credits")).not.toBeNull();
+    await advance(broadcastMotion.retainMs + 50);
+    expect(element(".radar-credits")).toBeNull();
+  });
 });

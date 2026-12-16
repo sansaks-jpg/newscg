@@ -70,7 +70,10 @@ export function CreditTitlePlate({
 
   // Siklus penayangan otomatis dan transisi fade antar nama
   useEffect(() => {
-    if (!shouldAutoPlay || isExiting) return;
+    if (!shouldAutoPlay || isExiting) {
+      setFading(false);
+      return;
+    }
 
     const isLastStep = step >= totalSteps - 1;
     const currentDurationMs = (isLastStep && hasClosing)

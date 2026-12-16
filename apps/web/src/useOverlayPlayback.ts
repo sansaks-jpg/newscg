@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createOverlayPlayback } from "./overlayPlayback";
 import { subscribeLiveStream } from "./liveStream";
 
@@ -8,8 +8,15 @@ export function useOverlayPlayback(options?: { role?: "output" | "monitor"; sess
   const sessionId = options?.sessionId || "default";
   const [playback] = useState(() => createOverlayPlayback((next) => setState(next)));
   const [state, setState] = useState(playback.initial);
+  const initializedRef = useRef(false);
 
   useEffect(() => {
+    if (initializedRef.current) {
+      playback.reset();
+    } else {
+      initializedRef.current = true;
+    }
+
     const unsubscribe = subscribeLiveStream(
       role,
       {

@@ -13,6 +13,7 @@ import {
   defaultNewsAnchorDefaults,
   defaultReporterDefaults,
   fieldReporterGraphicId,
+  hasVisibleMasterLayers,
   newsAnchorGraphicId,
   normalizeHeadlineTopicFields,
   usesGlobalTickerTemplate
@@ -46,6 +47,53 @@ function safeCreateReporterGraphic(defaults: ReporterDefaults): GraphicItem | nu
   } catch {
     return null;
   }
+}
+
+function areFieldsEqual(
+  a: Record<string, string> | null | undefined,
+  b: Record<string, string> | null | undefined
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if ((a[key] ?? "").trim() !== (b[key] ?? "").trim()) return false;
+  }
+  return true;
+}
+
+function isCreditsGraphic(
+  graphic: GraphicItem | null | undefined,
+  fields?: Record<string, string> | null
+): boolean {
+  return Boolean(
+    graphic?.templateType === "CREDITS" ||
+      fields?.creditList?.trim() ||
+      graphic?.draftFields?.creditList?.trim()
+  );
+}
+
+function prepareFieldsForLive(
+  graphic: GraphicItem,
+  fields: Record<string, string> | null
+): Record<string, string> | undefined {
+  if (!fields) return undefined;
+  if (isCreditsGraphic(graphic, fields)) {
+    const currentYear = new Date().getFullYear();
+    return {
+      ...fields,
+      creditList: fields.creditList || graphic.draftFields?.creditList || "",
+      closingText:
+        fields.closingText?.trim() ||
+        graphic.draftFields?.closingText?.trim() ||
+        `PRODUKSI ${currentYear}`,
+      totalDuration:
+        fields.totalDuration?.trim() ||
+        graphic.draftFields?.totalDuration?.trim() ||
+        "30"
+    };
+  }
+  return fields;
 }
 
 export interface MasterLayerItem {
@@ -126,8 +174,17 @@ export function useKontrolState({
   const isDirtyRef = useRef(false);
 
   const [stagedMaster, setStagedMaster] = useState<MasterOverlayState>(master);
+  const isUserStagingMasterRef = useRef(false);
   const [masterMuted, setMasterMuted] = useState(false);
   const savedMasterBeforeMuteRef = useRef<Partial<MasterOverlayState> | null>(null);
+
+  const commandLockRef = useRef(false);
+  const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sotReturnRef = useRef<{
+    storyId: string;
+    cueId: string;
+    fields: Record<string, string>;
+  } | null>(null);
 
   const [blackoutProgress, setBlackoutProgress] = useState(0);
   const holdStartRef = useRef<number | null>(null);
@@ -155,8 +212,25 @@ export function useKontrolState({
   }, [initialStoryId, rundown.items]);
 
   useEffect(() => {
-    setStagedMaster(master);
+    if (!isUserStagingMasterRef.current) {
+      setStagedMaster(master);
+    }
   }, [master]);
+
+  useEffect(() => {
+    isUserStagingMasterRef.current = false;
+    setStagedMaster(master);
+  }, [rundown.id]);
+
+  useEffect(
+    () => () => {
+      if (flashTimerRef.current !== null) {
+        clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     const story =
@@ -246,7 +320,11 @@ export function useKontrolState({
 
   const flashKey = useCallback((key: string) => {
     setFlashedKey(key);
-    setTimeout(() => setFlashedKey((prev) => (prev === key ? null : prev)), 180);
+    if (flashTimerRef.current !== null) clearTimeout(flashTimerRef.current);
+    flashTimerRef.current = setTimeout(() => {
+      flashTimerRef.current = null;
+      setFlashedKey((prev) => (prev === key ? null : prev));
+    }, 180);
   }, []);
 
   const selectStory = useCallback(
@@ -315,6 +393,10 @@ export function useKontrolState({
   }, [activeCue, flashKey]);
 
   const toggleKicker = useCallback(() => {
+    if (!stagedFields.kicker?.trim()) {
+      onToast("Topik / Kicker belum diisi");
+      return;
+    }
     flashKey("T");
     setPresetMode("cue");
     isDirtyRef.current = true;
@@ -323,9 +405,13 @@ export function useKontrolState({
       const currentlyOn = prev.showKicker !== "false" && Boolean(prev.kicker?.trim());
       return { ...prev, showKicker: currentlyOn ? "false" : "true" };
     });
-  }, [flashKey]);
+  }, [stagedFields.kicker, flashKey, onToast]);
 
   const toggleLocation = useCallback(() => {
+    if (!stagedFields.location?.trim()) {
+      onToast("Data lokasi belum diisi");
+      return;
+    }
     flashKey("L");
     setPresetMode("cue");
     isDirtyRef.current = true;
@@ -335,22 +421,57 @@ export function useKontrolState({
         prev.showLocation !== "false" && Boolean(prev.location?.trim());
       return { ...prev, showLocation: currentlyOn ? "false" : "true" };
     });
-  }, [flashKey]);
+  }, [stagedFields.location, flashKey, onToast]);
 
   const toggleDetail = useCallback(() => {
+    if (presetMode === "cue" && activeCue?.templateType === "SOT") {
+      const headline =
+        (sotReturnRef.current?.storyId === activeStory?.id
+          ? activeStory?.graphics.find((g) => g.id === sotReturnRef.current?.cueId)
+          : null) ||
+        activeStory?.graphics.find((g) => g.templateType === "HEADLINE");
+      if (!headline?.draftFields.subline?.trim()) {
+        onToast("Detail headline belum diisi");
+        return;
+      }
+      flashKey("D");
+      sotReturnRef.current = null;
+      const base = normalizeHeadlineTopicFields(
+        headline.templateType,
+        headline.draftFields
+      );
+      setSelectedGraphicId(headline.id);
+      setPresetMode("cue");
+      setStagedFields({
+        ...base,
+        showDetail: "true",
+        layoutStyle: "sub"
+      });
+      setFieldHistory([]);
+      isDirtyRef.current = true;
+      onToast("Preview: Detail headline dipilih (Spasi untuk update)");
+      return;
+    }
+    if (!stagedFields.subline?.trim()) {
+      onToast("Detail / Subline belum diisi");
+      return;
+    }
     flashKey("D");
     setPresetMode("cue");
     isDirtyRef.current = true;
     setStagedFields((prev) => {
       setFieldHistory((h) => [...h.slice(-19), prev]);
-      const isSub = prev.layoutStyle !== "single" && Boolean(prev.subline?.trim());
+      const isSub =
+        prev.showDetail !== "false" &&
+        prev.layoutStyle !== "single" &&
+        Boolean(prev.subline?.trim());
       return {
         ...prev,
         layoutStyle: isSub ? "single" : "sub",
         showDetail: isSub ? "false" : "true"
       };
     });
-  }, [flashKey]);
+  }, [presetMode, activeCue, activeStory, stagedFields.subline, flashKey, onToast]);
 
   const stageCleanHeadline = useCallback(() => {
     flashKey("H");
@@ -398,6 +519,33 @@ export function useKontrolState({
       }
       flashKey("K");
       const currentIdx = sotCues.findIndex((g) => g.id === selectedGraphicId);
+      if (direction === undefined && presetMode === "cue" && currentIdx >= 0) {
+        const previous =
+          sotReturnRef.current?.storyId === activeStory?.id
+            ? activeStory?.graphics.find((g) => g.id === sotReturnRef.current?.cueId)
+            : null;
+        const targetHeadline =
+          previous ||
+          activeStory?.graphics.find((g) => g.templateType === "HEADLINE");
+        if (!targetHeadline) {
+          onToast("Headline berita ini belum tersedia.");
+          return;
+        }
+        const restoredFields =
+          previous && sotReturnRef.current
+            ? sotReturnRef.current.fields
+            : normalizeHeadlineTopicFields(
+                targetHeadline.templateType,
+                targetHeadline.draftFields
+              );
+        sotReturnRef.current = null;
+        setSelectedGraphicId(targetHeadline.id);
+        setPresetMode("cue");
+        setStagedFields(restoredFields);
+        setFieldHistory([]);
+        isDirtyRef.current = false;
+        return;
+      }
       let nextIdx = 0;
       if (direction === 1) {
         nextIdx = currentIdx >= 0 ? (currentIdx + 1) % sotCues.length : 0;
@@ -409,9 +557,61 @@ export function useKontrolState({
       } else {
         nextIdx = currentIdx >= 0 ? currentIdx : 0;
       }
-      selectCue(sotCues[nextIdx]!);
+      const targetSot = sotCues[nextIdx]!;
+      if (currentIdx < 0 && activeCue && activeStory) {
+        sotReturnRef.current = {
+          storyId: activeStory.id,
+          cueId: activeCue.id,
+          fields: { ...stagedFields }
+        };
+      }
+      const baseSot = normalizeHeadlineTopicFields(
+        targetSot.templateType,
+        targetSot.draftFields
+      );
+      const onAirInStory = Boolean(
+        live.onAirGraphicId &&
+          activeStory?.graphics.some((g) => g.id === live.onAirGraphicId)
+      );
+      const sotReturn = sotReturnRef.current;
+      const sourceFields =
+        sotReturn && sotReturn.storyId === activeStory?.id
+          ? sotReturn.fields
+          : stagedFields;
+      const inheritedLocation =
+        (onAirInStory ? live.onAirSnapshot?.location : "") ||
+        sourceFields.location ||
+        baseSot.location ||
+        "";
+      const inheritedShowLocation = inheritedLocation.trim()
+        ? onAirInStory && live.onAirSnapshot?.showLocation !== undefined
+          ? live.onAirSnapshot.showLocation
+          : sourceFields.showLocation !== "false"
+            ? "true"
+            : "false"
+        : "false";
+      setSelectedGraphicId(targetSot.id);
+      setPresetMode("cue");
+      setStagedFields({
+        ...baseSot,
+        location: inheritedLocation,
+        showLocation: inheritedShowLocation
+      });
+      setFieldHistory([]);
+      isDirtyRef.current = false;
     },
-    [sotCues, selectedGraphicId, selectCue, flashKey, onToast]
+    [
+      sotCues,
+      selectedGraphicId,
+      presetMode,
+      activeStory,
+      activeCue,
+      stagedFields,
+      live.onAirGraphicId,
+      live.onAirSnapshot,
+      flashKey,
+      onToast
+    ]
   );
 
   const saveAnchorInline = useCallback(
@@ -446,45 +646,69 @@ export function useKontrolState({
     [rundown.id, onRefresh, onToast]
   );
 
-  const persistDraftIfDirty = useCallback(async () => {
-    if (presetMode !== "cue" || !activeCue) return;
-    const normalized = normalizeHeadlineTopicFields(
-      activeCue.templateType,
-      stagedFields
-    );
-    const saved = normalizeHeadlineTopicFields(
-      activeCue.templateType,
-      activeCue.draftFields
-    );
-    if (JSON.stringify(normalized) === JSON.stringify(saved)) {
+  const isOnAir = Boolean(live.onAirGraphicId);
+  const isSameCueOnAir = Boolean(
+    previewGraphic &&
+      live.onAirGraphicId === previewGraphic.id &&
+      areFieldsEqual(effectivePreviewFields, live.onAirSnapshot)
+  );
+  const hasCueDiffOnAir = Boolean(
+    previewGraphic && live.onAirGraphicId === previewGraphic.id && !isSameCueOnAir
+  );
+  const hasMasterDiff =
+    stagedMaster.showLogo !== master.showLogo ||
+    stagedMaster.showProgramLogo !== master.showProgramLogo ||
+    stagedMaster.showLiveBadge !== master.showLiveBadge ||
+    stagedMaster.showTicker !== master.showTicker ||
+    stagedMaster.showWeather !== master.showWeather;
+
+  const persistDraftIfDirty = useCallback(
+    async (options?: { skipRefresh?: boolean }) => {
+      if (presetMode !== "cue" || !activeCue) return;
+      const normalized = normalizeHeadlineTopicFields(
+        activeCue.templateType,
+        stagedFields
+      );
+      const saved = normalizeHeadlineTopicFields(
+        activeCue.templateType,
+        activeCue.draftFields
+      );
+      if (areFieldsEqual(normalized, saved)) {
+        isDirtyRef.current = false;
+        return;
+      }
+      // Guard required fields before sending PATCH
+      if (
+        (activeCue.templateType === "HEADLINE" || activeCue.templateType === "BREAKING") &&
+        !normalized.headline?.trim()
+      ) {
+        return;
+      }
+      if (
+        (activeCue.templateType === "SOT" || activeCue.templateType === "REPORTER") &&
+        !normalized.name?.trim()
+      ) {
+        return;
+      }
+      if (isCreditsGraphic(activeCue, normalized) && !normalized.creditList?.trim()) {
+        return;
+      }
+      await mutate(`/api/graphics/${encodeURIComponent(activeCue.id)}`, "PATCH", {
+        draftFields: normalized
+      });
       isDirtyRef.current = false;
-      return;
-    }
-    // Guard required fields before sending PATCH
-    if (
-      (activeCue.templateType === "HEADLINE" || activeCue.templateType === "BREAKING") &&
-      !normalized.headline?.trim()
-    ) {
-      return;
-    }
-    if (
-      (activeCue.templateType === "SOT" || activeCue.templateType === "REPORTER") &&
-      !normalized.name?.trim()
-    ) {
-      return;
-    }
-    if (activeCue.templateType === "CREDITS" && !normalized.creditList?.trim()) {
-      return;
-    }
-    await mutate(`/api/graphics/${encodeURIComponent(activeCue.id)}`, "PATCH", {
-      draftFields: normalized
-    });
-    isDirtyRef.current = false;
-    void onRefresh();
-  }, [presetMode, activeCue, stagedFields, onRefresh]);
+      if (!options?.skipRefresh) {
+        void onRefresh();
+      }
+    },
+    [presetMode, activeCue, stagedFields, onRefresh]
+  );
 
   const handleTake = useCallback(async () => {
+    if (commandLockRef.current) return;
+    if (isSameCueOnAir) return;
     flashKey("TAKE");
+    commandLockRef.current = true;
     try {
       if (presetMode === "anchor") {
         if (!anchorDefaults.name?.trim()) {
@@ -502,6 +726,7 @@ export function useKontrolState({
         );
         if (res.error) onToast(res.error);
         if (res.state) onLiveChange(res.state);
+        void onRefresh().catch(() => {});
         return;
       }
       if (presetMode === "reporter") {
@@ -520,25 +745,21 @@ export function useKontrolState({
         );
         if (res.error) onToast(res.error);
         if (res.state) onLiveChange(res.state);
+        void onRefresh().catch(() => {});
         return;
       }
       if (!activeCue) {
         onToast("Pilih cue CG terlebih dahulu.");
         return;
       }
-      await persistDraftIfDirty().catch(() => {});
+      await persistDraftIfDirty({ skipRefresh: true }).catch(() => {});
       const isSameOnAir = live.onAirGraphicId === activeCue.id;
       const endpoint = isSameOnAir ? "/api/live/update" : "/api/live/take";
-      const payload = isSameOnAir
-        ? {
-            graphicId: activeCue.id,
-            syncComposition: true,
-            fields: effectivePreviewFields ?? undefined
-          }
-        : {
-            graphicId: activeCue.id,
-            fields: effectivePreviewFields ?? undefined
-          };
+      const payload = {
+        graphicId: activeCue.id,
+        syncComposition: true,
+        fields: prepareFieldsForLive(activeCue, effectivePreviewFields)
+      };
       const res = await mutate<{ state: LiveState; error?: string }>(
         endpoint,
         "POST",
@@ -547,10 +768,14 @@ export function useKontrolState({
       );
       if (res.error) onToast(res.error);
       if (res.state) onLiveChange(res.state);
+      void onRefresh().catch(() => {});
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal mengirim TAKE");
+    } finally {
+      commandLockRef.current = false;
     }
   }, [
+    isSameCueOnAir,
     presetMode,
     anchorDefaults.name,
     reporterDefaults.name,
@@ -560,12 +785,15 @@ export function useKontrolState({
     effectivePreviewFields,
     persistDraftIfDirty,
     onLiveChange,
+    onRefresh,
     onToast,
     flashKey
   ]);
 
   const handleUpdateLive = useCallback(async () => {
+    if (commandLockRef.current) return;
     flashKey("UPDATE");
+    commandLockRef.current = true;
     try {
       if (presetMode === "anchor") {
         if (!anchorDefaults.name?.trim()) {
@@ -580,6 +808,7 @@ export function useKontrolState({
         );
         if (res.error) onToast(res.error);
         if (res.state) onLiveChange(res.state);
+        void onRefresh().catch(() => {});
         return;
       }
       if (presetMode === "reporter") {
@@ -595,24 +824,28 @@ export function useKontrolState({
         );
         if (res.error) onToast(res.error);
         if (res.state) onLiveChange(res.state);
+        void onRefresh().catch(() => {});
         return;
       }
       if (!activeCue) return;
-      await persistDraftIfDirty().catch(() => {});
+      await persistDraftIfDirty({ skipRefresh: true }).catch(() => {});
       const res = await mutate<{ state: LiveState; error?: string }>(
         "/api/live/update",
         "POST",
         {
           graphicId: activeCue.id,
           syncComposition: true,
-          fields: effectivePreviewFields ?? undefined
+          fields: prepareFieldsForLive(activeCue, effectivePreviewFields)
         },
         true
       );
       if (res.error) onToast(res.error);
       if (res.state) onLiveChange(res.state);
+      void onRefresh().catch(() => {});
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal UPDATE");
+    } finally {
+      commandLockRef.current = false;
     }
   }, [
     presetMode,
@@ -623,12 +856,15 @@ export function useKontrolState({
     effectivePreviewFields,
     persistDraftIfDirty,
     onLiveChange,
+    onRefresh,
     onToast,
     flashKey
   ]);
 
   const handleClear = useCallback(async () => {
+    if (commandLockRef.current) return;
     flashKey("CLEAR");
+    commandLockRef.current = true;
     try {
       const res = await mutate<{ state: LiveState; error?: string }>(
         "/api/live/clear",
@@ -640,12 +876,17 @@ export function useKontrolState({
       if (res.state) onLiveChange(res.state);
     } catch (err) {
       onToast(err instanceof Error ? err.message : "Gagal CLEAR");
+    } finally {
+      commandLockRef.current = false;
     }
   }, [onLiveChange, onToast, flashKey]);
 
   const handleClearAll = useCallback(
     async (immediate: boolean) => {
+      if (commandLockRef.current) return;
       flashKey(immediate ? "BLACKOUT" : "ALL_OUT");
+      commandLockRef.current = true;
+      isUserStagingMasterRef.current = false;
       try {
         const res = await mutate<{ state: LiveState; error?: string }>(
           "/api/live/clear-all",
@@ -658,6 +899,8 @@ export function useKontrolState({
         await onRefresh();
       } catch (err) {
         onToast(err instanceof Error ? err.message : "Gagal CLEAR ALL");
+      } finally {
+        commandLockRef.current = false;
       }
     },
     [onLiveChange, onRefresh, onToast, flashKey]
@@ -666,16 +909,15 @@ export function useKontrolState({
   const toggleStagedMasterKey = useCallback(
     (control: "logo" | "live" | "ticker" | "weather") => {
       flashKey(`M_${control}`);
+      isUserStagingMasterRef.current = true;
       setStagedMaster((prev) => {
         if (control === "logo") {
-          if (prev.broadcastTemplate === "liputan7") {
-            return {
-              ...prev,
-              showProgramLogo: !prev.showProgramLogo,
-              showLogo: !prev.showProgramLogo
-            };
-          }
-          return { ...prev, showLogo: !prev.showLogo };
+          const nextVal = !(prev.showLogo || prev.showProgramLogo);
+          return {
+            ...prev,
+            showLogo: nextVal,
+            showProgramLogo: nextVal
+          };
         }
         if (control === "live") return { ...prev, showLiveBadge: !prev.showLiveBadge };
         if (control === "ticker") return { ...prev, showTicker: !prev.showTicker };
@@ -686,60 +928,90 @@ export function useKontrolState({
   );
 
   const applyMaster = useCallback(async () => {
+    if (commandLockRef.current || !hasMasterDiff) return;
     flashKey("M");
-    await onUpdateMaster({
-      showLogo: stagedMaster.showLogo,
-      showProgramLogo: stagedMaster.showProgramLogo,
-      showLiveBadge: stagedMaster.showLiveBadge,
-      showTicker: stagedMaster.showTicker,
-      showWeather: stagedMaster.showWeather
-    });
-    setMasterMuted(false);
-  }, [stagedMaster, onUpdateMaster, flashKey]);
+    commandLockRef.current = true;
+    isUserStagingMasterRef.current = false;
+    try {
+      await onUpdateMaster({
+        showLogo: stagedMaster.showLogo,
+        showProgramLogo: stagedMaster.showProgramLogo,
+        showLiveBadge: stagedMaster.showLiveBadge,
+        showTicker: stagedMaster.showTicker,
+        showWeather: stagedMaster.showWeather
+      });
+      setMasterMuted(false);
+    } finally {
+      commandLockRef.current = false;
+    }
+  }, [hasMasterDiff, stagedMaster, onUpdateMaster, flashKey]);
 
   const activateAllBranding = useCallback(async () => {
+    if (commandLockRef.current) return;
     flashKey("M_5");
-    const isLiputan7 = master.broadcastTemplate === "liputan7";
-    await onUpdateMaster({
-      showLogo: true,
-      showTicker: true,
-      ...(isLiputan7 ? { showProgramLogo: true, showWeather: true } : {})
-    });
-    setMasterMuted(false);
-  }, [master.broadcastTemplate, onUpdateMaster, flashKey]);
+    commandLockRef.current = true;
+    isUserStagingMasterRef.current = false;
+    try {
+      await onUpdateMaster({
+        showLogo: true,
+        showProgramLogo: true,
+        showTicker: true,
+        showWeather: true
+      });
+      setMasterMuted(false);
+    } finally {
+      commandLockRef.current = false;
+    }
+  }, [onUpdateMaster, flashKey]);
 
   const toggleMasterMute = useCallback(async () => {
+    if (commandLockRef.current) return;
     flashKey("M_0");
-    if (!masterMuted) {
-      savedMasterBeforeMuteRef.current = {
-        showLogo: master.showLogo,
-        showProgramLogo: master.showProgramLogo,
-        showLiveBadge: master.showLiveBadge,
-        showTicker: master.showTicker,
-        showWeather: master.showWeather
-      };
-      await onUpdateMaster({
-        showLogo: false,
-        showProgramLogo: false,
-        showLiveBadge: false,
-        showTicker: false,
-        showWeather: false
-      });
-      setMasterMuted(true);
-    } else {
-      await onUpdateMaster(
-        savedMasterBeforeMuteRef.current || { showLogo: true, showTicker: true }
-      );
-      setMasterMuted(false);
+    commandLockRef.current = true;
+    isUserStagingMasterRef.current = false;
+    try {
+      if (hasVisibleMasterLayers(master)) {
+        savedMasterBeforeMuteRef.current = {
+          showLogo: master.showLogo,
+          showProgramLogo: master.showProgramLogo,
+          showLiveBadge: master.showLiveBadge,
+          showTicker: master.showTicker,
+          showWeather: master.showWeather
+        };
+        await onUpdateMaster({
+          showLogo: false,
+          showProgramLogo: false,
+          showLiveBadge: false,
+          showTicker: false,
+          showWeather: false
+        });
+        setMasterMuted(true);
+      } else {
+        await onUpdateMaster(
+          savedMasterBeforeMuteRef.current || {
+            showLogo: true,
+            showProgramLogo: true,
+            showTicker: true,
+            showWeather: true
+          }
+        );
+        setMasterMuted(false);
+      }
+    } finally {
+      commandLockRef.current = false;
     }
-  }, [masterMuted, master, onUpdateMaster, flashKey]);
+  }, [master, onUpdateMaster, flashKey]);
 
   const applyTickerQuick = useCallback(
     async (text: string) => {
       const cleaned = text.trim();
       try {
         if (usesGlobalTickerTemplate(master.broadcastTemplate)) {
-          await onUpdateMaster({ tickerText: cleaned, showTicker: true });
+          await onUpdateMaster({
+            tickerText: cleaned,
+            showTicker: true,
+            tickerRevision: (master.tickerRevision ?? 0) + 1
+          });
           onToast("Ticker global diterapkan ke Program.");
           return;
         }
@@ -778,6 +1050,7 @@ export function useKontrolState({
     [
       master.broadcastTemplate,
       master.showTicker,
+      master.tickerRevision,
       rundown,
       onUpdateMaster,
       onRefresh,
@@ -877,8 +1150,15 @@ export function useKontrolState({
   useEffect(() => {
     if (!active) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (isTextInputElement(target)) return;
+      if (
+        (target instanceof Element && target.closest('[role="dialog"]')) ||
+        document.querySelector('[role="dialog"]')
+      ) {
+        return;
+      }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
         e.preventDefault();
@@ -1023,22 +1303,6 @@ export function useKontrolState({
     onToggleHelp
   ]);
 
-  const isOnAir = Boolean(live.onAirGraphicId);
-  const isSameCueOnAir = Boolean(
-    previewGraphic &&
-      live.onAirGraphicId === previewGraphic.id &&
-      JSON.stringify(effectivePreviewFields) === JSON.stringify(live.onAirSnapshot)
-  );
-  const hasCueDiffOnAir = Boolean(
-    previewGraphic && live.onAirGraphicId === previewGraphic.id && !isSameCueOnAir
-  );
-  const hasMasterDiff =
-    stagedMaster.showLogo !== master.showLogo ||
-    stagedMaster.showProgramLogo !== master.showProgramLogo ||
-    stagedMaster.showLiveBadge !== master.showLiveBadge ||
-    stagedMaster.showTicker !== master.showTicker ||
-    stagedMaster.showWeather !== master.showWeather;
-
   const isKickerOn =
     effectivePreviewFields?.showKicker !== "false" &&
     Boolean(effectivePreviewFields?.kicker?.trim());
@@ -1046,6 +1310,7 @@ export function useKontrolState({
     effectivePreviewFields?.showLocation !== "false" &&
     Boolean(effectivePreviewFields?.location?.trim());
   const isDetailOn =
+    effectivePreviewFields?.showDetail !== "false" &&
     effectivePreviewFields?.layoutStyle !== "single" &&
     Boolean(effectivePreviewFields?.subline?.trim());
   const isSotSelected = presetMode === "cue" && activeCue?.templateType === "SOT";
@@ -1055,16 +1320,8 @@ export function useKontrolState({
       key: "1",
       id: "logo",
       label: master.broadcastTemplate === "liputan7" ? "Logo Program" : "Logo",
-      pvw: Boolean(
-        master.broadcastTemplate === "liputan7"
-          ? stagedMaster.showProgramLogo
-          : stagedMaster.showLogo
-      ),
-      pgm: Boolean(
-        master.broadcastTemplate === "liputan7"
-          ? master.showProgramLogo
-          : master.showLogo
-      )
+      pvw: Boolean(stagedMaster.showLogo || stagedMaster.showProgramLogo),
+      pgm: Boolean(master.showLogo || master.showProgramLogo)
     },
     {
       key: "2",
