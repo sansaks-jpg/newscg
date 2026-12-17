@@ -30,7 +30,7 @@ export function BccGraphic({
 
   const showProgramLogo = Boolean(master.showLogo || master.showProgramLogo);
   const logoLayer = useLayerPresence(showProgramLogo, broadcastMotion.logoOutMs + 20);
-  const liveLayer = useLayerPresence(Boolean(!exitAll && master.showLiveBadge), broadcastMotion.liveOutMs + 20);
+  const liveLayer = useLayerPresence(Boolean(master.showLiveBadge), broadcastMotion.liveOutMs + 20);
   const tickerLayer = useLayerPresence(master.showTicker, broadcastMotion.tickerOutMs + 20);
   const exitClass = isExiting ? "cg-exit" : "";
   const isBreaking = type === "BREAKING";
@@ -46,7 +46,7 @@ export function BccGraphic({
   const hasLocation = Boolean(effectiveFields.location && effectiveFields.location.trim().length > 0);
   const showLocationTag = !isCredits && (isLocationOnly ? hasLocation : (hasLocation && effectiveFields.showLocation !== "false"));
 
-  const locationLayer = useLayerPresence(showLocationTag && !isExiting, broadcastMotion.locationOutMs + 20);
+  const locationLayer = useLayerPresence(showLocationTag && !isExiting, broadcastMotion.locationOutMs + 20, contentKey);
   const [lastLocation, setLastLocation] = useState(effectiveFields.location || "");
   useEffect(() => { if (effectiveFields.location) setLastLocation(effectiveFields.location); }, [effectiveFields.location]);
 
@@ -61,7 +61,7 @@ export function BccGraphic({
     contentMode === "headline" &&
     hasKicker;
 
-  const kickerLayer = useLayerPresence(shouldShowKicker && !isExiting, broadcastMotion.topicOutMs + 20);
+  const kickerLayer = useLayerPresence(shouldShowKicker && !isExiting, broadcastMotion.topicOutMs + 20, contentKey);
   const [lastKicker, setLastKicker] = useState(effectiveFields.kicker || "");
   useEffect(() => { if (effectiveFields.kicker) setLastKicker(effectiveFields.kicker); }, [effectiveFields.kicker]);
   const kickerText = effectiveFields.kicker || (isBreaking ? "BREAKING NEWS" : "");
@@ -102,15 +102,15 @@ export function BccGraphic({
   const rawSocial = effectiveFields.socialHandle || rawSubline;
   const socialText = rawSocial.startsWith("@") ? rawSocial : formatEydDetail(rawSocial);
   const isSocialActive = contentMode === "presenter" && Boolean(socialText);
-  const socialLayer = useLayerPresence(isSocialActive, broadcastMotion.detailOutMs + 20);
+  const socialLayer = useLayerPresence(isSocialActive, broadcastMotion.detailOutMs + 20, contentKey);
   const [lastSocialText, setLastSocialText] = useState(socialText);
   useEffect(() => { if (socialText) setLastSocialText(socialText); }, [socialText]);
 
   const isDetailActive = hasSubline && !isSingleLayout && contentMode === "headline";
-  const detailLayer = useLayerPresence(isDetailActive, broadcastMotion.detailOutMs + 20);
+  const detailLayer = useLayerPresence(isDetailActive, broadcastMotion.detailOutMs + 20, contentKey);
 
   const isSotActive = (contentMode === "sot" || isSot) && effectiveFields.showSot !== "false";
-  const sotLayer = useLayerPresence(isSotActive, broadcastMotion.detailOutMs + 20);
+  const sotLayer = useLayerPresence(isSotActive, broadcastMotion.detailOutMs + 20, contentKey);
 
   const [lastSubline, setLastSubline] = useState(sublineText);
   useEffect(() => { if (sublineText) setLastSubline(sublineText); }, [sublineText]);
@@ -191,7 +191,7 @@ export function BccGraphic({
 
         {/* Layer Konten (Kicker Tab + Headline Plate + Subline Plate) */}
         {hasContent && (
-          <div key={contentKey} className={`cg-content-layer ${kickerLayer.present ? "cg-has-topic" : ""} ${exitClass}`}>
+          <div key={contentKey} className={`cg-content-layer ${(kickerLayer.present || (isExiting && shouldShowKicker)) && !isCredits ? "cg-has-topic" : ""} ${exitClass}`}>
             {/* Ruang kosong penahan di sebelah kiri agar headline berdampingan dengan logo box / live badge */}
             {(logoLayer.present || liveLayer.present) && (
               <div className="cg-logo-space" aria-hidden="true" />
@@ -213,7 +213,7 @@ export function BccGraphic({
 
               {/* Konten Utama: Credit Title atau Bar Judul & Subline Biasa */}
               {isCredits ? (
-                <div className="cg-headline-plate single-layout">
+                <div className="cg-headline-plate single-layout credits">
                   <CreditTitlePlate
                     fields={effectiveFields}
                     isExiting={isExiting}

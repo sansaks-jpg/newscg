@@ -121,7 +121,9 @@
 @keyframes cnn-text-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes cnn-text-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(10px); } }
 @media (prefers-reduced-motion: reduce) {
-  .cnn-template, .cnn-template *, .cg-all-exit *:not(.liputan7-template, .liputan7-template *) { animation-duration: 1ms !important; animation-delay: 0ms !important; }
+  .cnn-template:not([data-broadcast-motion], [data-broadcast-motion] *),
+  .cnn-template *:not([data-broadcast-motion], [data-broadcast-motion] *),
+  .cg-all-exit *:not(.liputan7-template, .liputan7-template *, [data-broadcast-motion], [data-broadcast-motion] *) { animation-duration: 1ms !important; animation-delay: 0ms !important; }
 }
 
 /* Independent broadcast layers: ticker marquee engine */
@@ -192,7 +194,9 @@
 @keyframes cg-brand-in { from { clip-path: inset(100% 0 0); transform: translateY(12px); opacity: 0; } to { clip-path: inset(0); transform: translateY(0); opacity: 1; } }
 @keyframes cg-brand-out { from { clip-path: inset(0); transform: translateY(0); opacity: 1; } to { clip-path: inset(100% 0 0); transform: translateY(12px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .cg-ticker-bar, .cg-logo-box.standalone, .cg-standalone-live-badge { animation-duration: 1ms !important; }
+  .cg-ticker-bar:not([data-broadcast-motion], [data-broadcast-motion] *),
+  .cg-logo-box.standalone:not([data-broadcast-motion], [data-broadcast-motion] *),
+  .cg-standalone-live-badge:not([data-broadcast-motion], [data-broadcast-motion] *) { animation-duration: 1ms !important; }
 }
 
 /* =====================================================================

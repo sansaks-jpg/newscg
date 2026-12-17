@@ -4,12 +4,37 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultMasterOverlayState } from "@newscg/shared";
 import type { LiveState, MasterOverlayState, Rundown } from "@newscg/shared";
+import App from "../../web/src/App";
 import { StudioConsole } from "../../web/src/studio/StudioConsole";
 import { SessionsLobby } from "../../web/src/studio/lobby/SessionsLobby";
+import { TemplateSettingsPanel } from "../../web/src/studio/settings/TemplateSettingsPanel";
 
-vi.mock("../../web/src/BroadcastGraphic", () => ({
-  BroadcastGraphic: () => null
-}));
+const broadcastGraphicSpy = vi.fn((_props: any) => null);
+vi.mock("../../web/src/BroadcastGraphic", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../web/src/BroadcastGraphic")>();
+  return {
+    ...actual,
+    BroadcastGraphic: (props: any) => broadcastGraphicSpy(props)
+  };
+});
+
+let capturedMonitorOnEvent: ((event: any) => void) | null = null;
+let interceptLiveStream = false;
+vi.mock("../../web/src/liveStream", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../web/src/liveStream")>();
+  return {
+    ...actual,
+    subscribeLiveStream: (role: any, handlers: any) => {
+      if (interceptLiveStream) {
+        if (role === "monitor" && handlers?.onEvent) {
+          capturedMonitorOnEvent = handlers.onEvent;
+        }
+        return () => {};
+      }
+      return actual.subscribeLiveStream(role, handlers);
+    }
+  };
+});
 
 let root: Root;
 let host: HTMLDivElement;
@@ -108,6 +133,9 @@ function findButton(label: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  broadcastGraphicSpy.mockClear();
+  capturedMonitorOnEvent = null;
+  interceptLiveStream = false;
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "EventSource",
@@ -161,6 +189,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  localStorage.removeItem("newscg-ui-mode");
+  window.history.replaceState({}, "", "/");
 });
 
 describe("Studio Console end-to-end safety", () => {
@@ -407,5 +437,406 @@ describe("Studio Console end-to-end safety", () => {
 
     await act(async () => findButton("UI Klasik").click());
     expect(onSwitchClassicUi).toHaveBeenCalledTimes(1);
+  });
+
+  it("StudioMonitor uses overlay-stage-1080, caps outputFps to 30, and keeps safe-title outside data-broadcast-motion", async () => {
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: baseLive,
+          master: { ...baseMaster, outputFps: 60 },
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    const stages = host.querySelectorAll(".overlay-stage-1080[data-broadcast-motion]");
+    expect(stages.length).toBe(2);
+
+    const safeTitles = Array.from(host.querySelectorAll(".sc-safe-title"));
+    expect(safeTitles.length).toBe(2);
+    for (const safeTitle of safeTitles) {
+      expect(safeTitle.closest("[data-broadcast-motion]")).toBeNull();
+    }
+
+    expect(broadcastGraphicSpy).toHaveBeenCalled();
+    for (const [props] of broadcastGraphicSpy.mock.calls) {
+      expect(props.master.outputFps).toBe(30);
+    }
+  });
+
+  it("updates both showLogo and showProgramLogo on non-liputan7 logo toggle and sets showWeather on All Live", async () => {
+    const onUpdateMaster = vi.fn(async () => {});
+    const cnnMaster: MasterOverlayState = {
+      ...baseMaster,
+      broadcastTemplate: "cnn",
+      showLogo: true,
+      showProgramLogo: true,
+      showTicker: false,
+      showLiveBadge: false,
+      showWeather: false
+    };
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: baseLive,
+          master: cnnMaster,
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster,
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    // Toggle Logo off (hotkey 1) then Apply Master (hotkey m)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
+    });
+    expect(onUpdateMaster).toHaveBeenCalledWith(
+      expect.objectContaining({ showLogo: false, showProgramLogo: false })
+    );
+
+    onUpdateMaster.mockClear();
+
+    // All Live (5) sets showWeather: true on non-liputan7 templates too
+    await act(async () => {
+      findButton("All Live (5)").click();
+    });
+    expect(onUpdateMaster).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showLogo: true,
+        showProgramLogo: true,
+        showTicker: true,
+        showWeather: true
+      })
+    );
+  });
+
+  it("Escape inside open HotkeysModal closes modal without clearing live CG", async () => {
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: { ...baseLive, onAirGraphicId: "gr-1" },
+          master: baseMaster,
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    const hotkeysBtn = host.querySelector<HTMLButtonElement>('button[title="Pintasan Keyboard (?)"]');
+    expect(hotkeysBtn).not.toBeNull();
+    await act(async () => { hotkeysBtn!.click(); });
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+
+    fetchMock.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const clearCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("/api/live/clear"));
+    expect(clearCalls.length).toBe(0);
+  });
+
+  it("stageSot preserves inherited location/showLocation and restores unsaved headline edits on return", async () => {
+    await act(async () => {
+      root.render(
+        createElement(StudioConsole, {
+          rundown: sampleRundown,
+          live: baseLive,
+          master: baseMaster,
+          activeTab: "kontrol",
+          settingsSection: "template",
+          activeStoryId: "st-1",
+          canvasBackdrop: "grid",
+          uiMode: "studio",
+          enlargedPadMode: "cg",
+          onSelectTab: vi.fn(),
+          onSelectSettingsSection: vi.fn(),
+          onStoryChange: vi.fn(),
+          onChangeCanvasBackdrop: vi.fn(),
+          onChangeUiMode: vi.fn(),
+          onChangeEnlargedPadMode: vi.fn(),
+          onBackToSessions: vi.fn(),
+          onUpdateMaster: vi.fn(async () => {}),
+          onRefresh: vi.fn(async () => {}),
+          onLiveChange: vi.fn(),
+          onCopyOutputUrl: vi.fn(async () => {}),
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    // Make an unsaved edit on the headline (toggle kicker off via hotkey T)
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "t", bubbles: true }));
+    });
+
+    // Stage SOT via hotkey K -> must retain inherited location & showLocation
+    broadcastGraphicSpy.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }));
+    });
+    const sotCalls = broadcastGraphicSpy.mock.calls.filter(
+      ([props]) => props.isLive === false && props.type === "SOT"
+    );
+    expect(sotCalls.length).toBeGreaterThan(0);
+    const latestSot = sotCalls[sotCalls.length - 1]![0];
+    expect(latestSot.fields.location).toBe("JAKARTA");
+    expect(latestSot.fields.showLocation).toBe("true");
+
+    // Press K again to return to headline -> must restore unsaved showKicker="false" edit
+    broadcastGraphicSpy.mockClear();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", bubbles: true }));
+    });
+    const headlineCalls = broadcastGraphicSpy.mock.calls.filter(
+      ([props]) => props.isLive === false && props.type === "HEADLINE"
+    );
+    expect(headlineCalls.length).toBeGreaterThan(0);
+    const latestHeadline = headlineCalls[headlineCalls.length - 1]![0];
+    expect(latestHeadline.fields.showKicker).toBe("false");
+  });
+
+  it("resets isUserStagingMasterRef when toggling stagedMaster back to live master so future master updates sync", async () => {
+    const onUpdateMaster = vi.fn(async () => {});
+    const renderWithMaster = (master: MasterOverlayState) =>
+      createElement(StudioConsole, {
+        rundown: sampleRundown,
+        live: baseLive,
+        master,
+        activeTab: "kontrol",
+        settingsSection: "template",
+        activeStoryId: "st-1",
+        canvasBackdrop: "grid",
+        uiMode: "studio",
+        enlargedPadMode: "cg",
+        onSelectTab: vi.fn(),
+        onSelectSettingsSection: vi.fn(),
+        onStoryChange: vi.fn(),
+        onChangeCanvasBackdrop: vi.fn(),
+        onChangeUiMode: vi.fn(),
+        onChangeEnlargedPadMode: vi.fn(),
+        onBackToSessions: vi.fn(),
+        onUpdateMaster,
+        onRefresh: vi.fn(async () => {}),
+        onLiveChange: vi.fn(),
+        onCopyOutputUrl: vi.fn(async () => {}),
+        onToast: vi.fn()
+      });
+
+    await act(async () => {
+      root.render(renderWithMaster(baseMaster));
+    });
+
+    // Toggle logo off then back on -> stagedMaster matches live master again
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    });
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "1", bubbles: true }));
+    });
+
+    // External master update enables ticker -> Preview must sync and not report a stale diff
+    broadcastGraphicSpy.mockClear();
+    await act(async () => {
+      root.render(renderWithMaster({ ...baseMaster, showTicker: true }));
+    });
+    const previewCalls = broadcastGraphicSpy.mock.calls.filter(
+      ([props]) => props.isLive === false
+    );
+    expect(previewCalls.length).toBeGreaterThan(0);
+    const latestProps = previewCalls[previewCalls.length - 1]![0];
+    expect(latestProps.master.showTicker).toBe(true);
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "m", bubbles: true }));
+    });
+    expect(onUpdateMaster).not.toHaveBeenCalled();
+  });
+
+  it("App ignores stale reload() /api/live/master response after a fresher WS master event", async () => {
+    interceptLiveStream = true;
+    localStorage.setItem("newscg-ui-mode", "studio");
+    window.history.replaceState({}, "", "/sessions/rd-1/kontrol");
+
+    let resolveStaleMaster!: (res: Response) => void;
+    const staleMasterPromise = new Promise<Response>((resolve) => {
+      resolveStaleMaster = resolve;
+    });
+
+    fetchMock.mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith("/api/rundowns")) {
+        return new Response(JSON.stringify([sampleRundown]), { status: 200 });
+      }
+      if (url.endsWith("/api/settings")) {
+        return new Response(JSON.stringify({}), { status: 200 });
+      }
+      if (url.endsWith("/api/live/state")) {
+        return new Response(JSON.stringify(baseLive), { status: 200 });
+      }
+      if (url.endsWith("/api/live/master")) {
+        return staleMasterPromise;
+      }
+      if (url.includes("/api/settings/news-anchor-defaults")) {
+        return new Response(JSON.stringify({ name: "", role: "News Anchor" }), { status: 200 });
+      }
+      if (url.includes("/api/settings/reporter-defaults")) {
+        return new Response(
+          JSON.stringify({ name: "", role: "Reporter Lapangan", location: "" }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    await act(async () => {
+      root.render(createElement(App));
+    });
+
+    expect(capturedMonitorOnEvent).not.toBeNull();
+
+    // WS delivers fresher master update while reload()'s /api/live/master is still in flight
+    await act(async () => {
+      capturedMonitorOnEvent!({
+        type: "MASTER_UPDATE",
+        master: { ...baseMaster, showTicker: true, brandText: "WS FRESH" }
+      });
+    });
+
+    // Now the stale reload() /api/live/master resolves with older values
+    broadcastGraphicSpy.mockClear();
+    await act(async () => {
+      resolveStaleMaster(
+        new Response(
+          JSON.stringify({ ...baseMaster, showTicker: false, brandText: "STALE RELOAD" }),
+          { status: 200 }
+        )
+      );
+      await Promise.resolve();
+    });
+
+    const previewCalls = broadcastGraphicSpy.mock.calls.filter(
+      ([props]) => props.isLive === false
+    );
+    expect(previewCalls.length).toBeGreaterThan(0);
+    const latestProps = previewCalls[previewCalls.length - 1]![0];
+    expect(latestProps.master.showTicker).toBe(true);
+    expect(latestProps.master.brandText).toBe("WS FRESH");
+  });
+
+  it("TemplateSettingsPanel lets users type multi-digit tickerSpeed freely and clamps on blur/save", async () => {
+    const onUpdateMaster = vi.fn(async () => {});
+    const bccMaster: MasterOverlayState = {
+      ...baseMaster,
+      broadcastTemplate: "bcc",
+      tickerSpeed: 85
+    };
+
+    const setInputValue = (input: HTMLInputElement, value: string) => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set;
+      setter?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    await act(async () => {
+      root.render(
+        createElement(TemplateSettingsPanel, {
+          master: bccMaster,
+          onUpdateMaster,
+          onToast: vi.fn()
+        })
+      );
+    });
+
+    const numInput = host.querySelector<HTMLInputElement>('input[type="number"]');
+    expect(numInput).not.toBeNull();
+
+    // Typing "1", "12", "120" must not clamp prematurely on keystroke
+    await act(async () => setInputValue(numInput!, "1"));
+    expect(numInput!.value).toBe("1");
+    await act(async () => setInputValue(numInput!, "12"));
+    expect(numInput!.value).toBe("12");
+    await act(async () => setInputValue(numInput!, "120"));
+    expect(numInput!.value).toBe("120");
+
+    // Blurring an out-of-range low value clamps to 30
+    await act(async () => {
+      numInput!.focus();
+      setInputValue(numInput!, "10");
+    });
+    expect(numInput!.value).toBe("10");
+    await act(async () => {
+      numInput!.blur();
+    });
+    expect(numInput!.value).toBe("30");
+
+    // Saving an out-of-range high value without blur clamps to 250
+    await act(async () => setInputValue(numInput!, "999"));
+    expect(numInput!.value).toBe("999");
+    await act(async () => findButton("Simpan").click());
+    expect(onUpdateMaster).toHaveBeenCalledWith(
+      expect.objectContaining({ tickerSpeed: 250 })
+    );
+    expect(numInput!.value).toBe("250");
   });
 });

@@ -449,5 +449,24 @@ describe("broadcast color selection", () => {
     expect(previewTicker).not.toBeNull();
     expect(previewTicker?.textContent).toContain("BERITA UTAMA GLOBAL TERBARU");
   });
+
+  it("keeps cg-has-topic latched on .cg-content-layer during exit even after .cg-kicker-tab unmounts", async () => {
+    await act(async () => root.render(createElement(OverlayWindow)));
+    const topicFields = { ...fields, kicker: "TOPIK UTAMA", showTopic: "true" };
+    await send({ type: "SYNC", onAir: true, graphic: { ...graphic, draftFields: topicFields }, fields: topicFields, master });
+    await advance(broadcastMotion.panelInMs);
+
+    expect(element(".cg-kicker-tab")?.textContent).toBe("TOPIK UTAMA");
+    expect(element(".cg-content-layer")?.classList.contains("cg-has-topic")).toBe(true);
+
+    await send({ type: "CLEAR", master });
+    await advance(broadcastMotion.topicOutMs + 20);
+    expect(element(".cg-kicker-tab")).toBeNull();
+    expect(element(".cg-content-layer")).not.toBeNull();
+    expect(element(".cg-content-layer")?.classList.contains("cg-has-topic")).toBe(true);
+
+    await advance(broadcastMotion.retainMs);
+    expect(element(".cg-content-layer")).toBeNull();
+  });
 });
 

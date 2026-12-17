@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { X } from "lucide-react";
 
 export const STUDIO_HOTKEYS: ReadonlyArray<{ key: string; desc: string; group: string }> = [
@@ -24,6 +25,18 @@ interface HotkeysModalProps {
 }
 
 export function HotkeysModal({ onClose }: HotkeysModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose]);
+
   return (
     <div
       role="dialog"

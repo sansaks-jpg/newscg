@@ -82,7 +82,7 @@ export default function TemplatePreview() {
         playback.current?.receive({ type: "MASTER_UPDATE", master: selectBroadcastColorTheme(state.master, next) });
       }} />
       <div className="template-demo-stage">
-        <BroadcastPreviewBox key={state.animationKey} blackout={state.blackout} exitAll={state.exitAll}
+        <BroadcastPreviewBox blackout={state.blackout} exitAll={state.exitAll}
           graphic={state.graphic} fields={state.fields} isExiting={state.exiting} animationKey={state.animationKey}
           master={state.master} studioReference />
       </div>

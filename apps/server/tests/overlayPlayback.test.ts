@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defaultMasterOverlayState, broadcastMotion, masterOverlayPatchSchema } from "@newscg/shared";
+import { defaultMasterOverlayState, broadcastMotion, liputan7Motion, masterOverlayPatchSchema } from "@newscg/shared";
 import type { GraphicItem, OverlayPlaybackState } from "@newscg/shared";
 import { createOverlayPlayback } from "../../web/src/overlayPlayback";
+import { subscribeLiveStream } from "../../web/src/liveStream";
 import { advanceTicker, tickerCopies, tickerFrameDue } from "../../web/src/tickerMotion";
 
 const master = { ...defaultMasterOverlayState, showLogo: true, showTicker: true };
@@ -237,5 +238,177 @@ describe("ticker canvas motion", () => {
   });
   it("does not fast-forward after browser suspension", () => {
     expect(advanceTicker(100, 60000, 85, 4000).position).toBeCloseTo(108.5);
+  });
+
+  it("waits liputan7Motion.copyOutMs + 20 on Liputan 7 SWITCH_DETAIL while CNN stays broadcastMotion.detailOutMs + 20", () => {
+    const cnnSetup = setup();
+    const cnnMaster = { ...master, broadcastTemplate: "cnn" as const };
+    cnnSetup.player.receive({
+      type: "TAKE",
+      graphic: graphic("CNN1"),
+      fields: { headline: "H1", subline: "Old CNN", showDetail: "true" },
+      master: cnnMaster
+    });
+    cnnSetup.player.receive({
+      type: "SWITCH_DETAIL",
+      graphic: graphic("CNN1"),
+      fields: { headline: "H1", subline: "New CNN", showDetail: "true" },
+      master: cnnMaster
+    });
+    vi.advanceTimersByTime(broadcastMotion.detailOutMs + 19);
+    expect(cnnSetup.state().fields?.subline).toBe("Old CNN");
+    vi.advanceTimersByTime(1);
+    expect(cnnSetup.state().fields?.subline).toBe("New CNN");
+
+    const l7Setup = setup();
+    const l7Master = { ...master, broadcastTemplate: "liputan7" as const };
+    l7Setup.player.receive({
+      type: "TAKE",
+      graphic: graphic("L7"),
+      fields: { headline: "H1", subline: "Old L7", showDetail: "true" },
+      master: l7Master
+    });
+    l7Setup.player.receive({
+      type: "SWITCH_DETAIL",
+      graphic: graphic("L7"),
+      fields: { headline: "H1", subline: "New L7", showDetail: "true" },
+      master: l7Master
+    });
+    vi.advanceTimersByTime(broadcastMotion.detailOutMs + 20);
+    expect(l7Setup.state().fields?.subline).toBe("Old L7");
+    vi.advanceTimersByTime(liputan7Motion.copyOutMs + 20 - (broadcastMotion.detailOutMs + 20) - 1);
+    expect(l7Setup.state().fields?.subline).toBe("Old L7");
+    vi.advanceTimersByTime(1);
+    expect(l7Setup.state().fields?.subline).toBe("New L7");
+  });
+
+  it("preserves the active exit timer and queues the latest pending graphic on TAKE during exit", () => {
+    const { take, state } = setup();
+    take("A");
+    take("B");
+    expect(state().graphic?.id).toBe("A");
+    expect(state().exiting).toBe(true);
+
+    vi.advanceTimersByTime(300);
+    take("C");
+    expect(state().graphic?.id).toBe("A");
+    expect(state().exiting).toBe(true);
+
+    // Timer was NOT reset to a fresh retainMs: completes at original retainMs from take("B")
+    vi.advanceTimersByTime(broadcastMotion.retainMs - 300 - 1);
+    expect(state().graphic?.id).toBe("A");
+    vi.advanceTimersByTime(1);
+    expect(state().graphic?.id).toBe("C");
+    expect(state().exiting).toBe(false);
+  });
+
+  it("reset() clears playback state and revision tracking for session switch", () => {
+    const { player, take, state } = setup();
+    take("A", 5);
+    expect(state().graphic?.id).toBe("A");
+    // Older revision is ignored before reset()
+    take("STALE", 4);
+    expect(state().graphic?.id).toBe("A");
+
+    player.reset();
+    expect(state().graphic).toBeNull();
+    expect(state().exiting).toBe(false);
+
+    // Lower revision from a newly opened session is accepted after reset()
+    take("B", 1);
+    expect(state().graphic?.id).toBe("B");
+  });
+
+  it("clears presenter role, socialHandle, and subline on SWITCH_DETAIL intermediate commit", () => {
+    const { player, state } = setup();
+    const reporter = { id: "REP1", templateType: "REPORTER", draftFields: { name: "Dina", role: "Reporter", socialHandle: "@dina", subline: "Jakarta" } } as GraphicItem;
+    player.receive({
+      type: "TAKE",
+      graphic: reporter,
+      fields: { name: "Dina", role: "Reporter", socialHandle: "@dina", subline: "Jakarta" },
+      master
+    });
+    player.receive({
+      type: "SWITCH_DETAIL",
+      graphic: graphic("H2"),
+      fields: { headline: "BERITA UTAMA", subline: "Detail baru" },
+      master
+    });
+
+    // Intermediate commit keeps outgoing graphic while clearing presenter detail fields for OUT animation
+    expect(state().graphic?.id).toBe("REP1");
+    expect(state().fields).toMatchObject({
+      name: "Dina",
+      role: "",
+      socialHandle: "",
+      subline: "",
+      showDetail: "false",
+      layoutStyle: "single",
+      showSot: "false"
+    });
+
+    vi.advanceTimersByTime(broadcastMotion.detailOutMs + 20);
+    expect(state().graphic?.id).toBe("H2");
+    expect(state().fields).toEqual({ headline: "BERITA UTAMA", subline: "Detail baru" });
+  });
+});
+
+describe("liveStream shared connection sync", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("only requests server sync for a new listener when no lastSyncEvent is cached", () => {
+    const sockets: Array<{
+      readyState: number;
+      send: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+      onopen?: () => void;
+      onmessage?: (ev: { data: string }) => void;
+      onclose?: () => void;
+    }> = [];
+
+    class MockWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      send = vi.fn();
+      close = vi.fn();
+      onopen?: () => void;
+      onmessage?: (ev: { data: string }) => void;
+      onclose?: () => void;
+      constructor(_url: string) {
+        sockets.push(this);
+      }
+    }
+
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:3000" } });
+    vi.stubGlobal("WebSocket", MockWebSocket);
+
+    const listener1Events: string[] = [];
+    const listener2Events: string[] = [];
+    const listener3Events: string[] = [];
+
+    // 1. Existing connection WITHOUT lastSyncEvent -> attaching a second listener requests sync
+    const unsub1 = subscribeLiveStream("monitor", { onEvent: (e) => listener1Events.push(e.type) }, "sync-test");
+    expect(sockets).toHaveLength(1);
+    const ws = sockets[0];
+    expect(ws.send).not.toHaveBeenCalled();
+
+    const unsub2 = subscribeLiveStream("monitor", { onEvent: (e) => listener2Events.push(e.type) }, "sync-test");
+    expect(ws.send).toHaveBeenCalledTimes(1);
+    expect(ws.send).toHaveBeenCalledWith("sync");
+
+    // 2. Once a SYNC/TAKE event has populated lastSyncEvent, attaching another listener replays cached SYNC without ws.send("sync")
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "TAKE", graphic: graphic("G1"), fields: { headline: "G1" }, master, revision: 1 })
+    });
+    const unsub3 = subscribeLiveStream("monitor", { onEvent: (e) => listener3Events.push(e.type) }, "sync-test");
+    expect(ws.send).toHaveBeenCalledTimes(1);
+    expect(listener3Events).toEqual(["SYNC"]);
+    expect(listener1Events).toEqual(["TAKE"]);
+
+    unsub1();
+    unsub2();
+    unsub3();
   });
 });

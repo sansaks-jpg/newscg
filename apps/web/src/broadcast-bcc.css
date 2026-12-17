@@ -29,6 +29,14 @@
   justify-content: flex-end;
   pointer-events: none;
   filter: none;
+  --panel-in: var(--cg-panelInMs, 600ms);
+  --panel-out: var(--cg-panelOutMs, 360ms);
+  --panel-out-delay: var(--cg-panelOutDelayMs, 260ms);
+  --text-out-delay: 0ms;
+}
+
+.bcc-template.cg-lower-third.no-ticker {
+  padding-bottom: 0;
 }
 
 /* 2. Content Layer Container (Logo di kiri, Bar di kanan) */
@@ -58,7 +66,7 @@
 }
 
 .bcc-template .cg-logo-box-left.cg-layer-out {
-  animation: bcc-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
+  animation: bcc-brand-out var(--cg-logoOutMs, 400ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 /* Spacer transparan di content layer agar bar headline pas berdampingan dengan logo master */
@@ -128,7 +136,7 @@
 }
 
 .bcc-template .cg-live-badge-top.cg-layer-out {
-  animation: bcc-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
+  animation: bcc-brand-out var(--cg-liveOutMs, 240ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 /* 5. Main Content Wrapper (Menempel di samping logo box) */
@@ -162,12 +170,14 @@
   animation: bcc-panel-in 400ms 100ms cubic-bezier(.16,1,.3,1) both;
 }
 
-.bcc-template .cg-kicker-tab.cg-kicker-out {
-  animation: bcc-panel-out 280ms 70ms ease-in both;
+.bcc-template.cg-lower-third.breaking .cg-kicker-tab {
+  background: #D71920;
+  animation: bcc-panel-in 400ms 100ms cubic-bezier(.16,1,.3,1) both;
 }
 
-.bcc-template.breaking .cg-kicker-tab {
-  background: #D71920;
+.bcc-template .cg-kicker-tab.cg-kicker-out,
+.bcc-template.cg-lower-third.breaking .cg-kicker-tab.cg-kicker-out {
+  animation: bcc-panel-out var(--cg-topicOutMs, 240ms) 0ms ease-in both !important;
 }
 
 /* 7. Bar Judul Merah Marun (Upper Headline Plate) */
@@ -291,7 +301,6 @@
   overflow: hidden;
   background: var(--bcc-maroon-dark);
   color: #ffffff;
-  opacity: 1 !important;
   z-index: 10;
 }
 
@@ -375,16 +384,25 @@
 
 /* 11. Exit Animations (Animasi Keluar) */
 .bcc-template .cg-content-layer.cg-exit {
+  --panel-out: var(--cg-panelOutMs, 360ms);
+  --panel-out-delay: var(--cg-panelOutDelayMs, 260ms);
+  --text-out-delay: 0ms;
   animation: none !important;
+}
+
+.bcc-template .cg-content-layer.cg-has-topic.cg-exit {
+  --panel-out-delay: var(--cg-panelOutWithTopicDelayMs, 420ms);
+  --text-out-delay: var(--cg-topicOutMs, 240ms);
 }
 
 .bcc-template .cg-exit .cg-headline-plate,
 .bcc-template .cg-exit .cg-subline-plate {
-  animation: bcc-panel-out var(--panel-out, 360ms) var(--panel-out-delay, 140ms) cubic-bezier(.7,0,.84,0) both;
+  animation: bcc-panel-out var(--panel-out, var(--cg-panelOutMs, 360ms)) var(--panel-out-delay, var(--cg-panelOutDelayMs, 260ms)) cubic-bezier(.7,0,.84,0) both;
 }
 
-.bcc-template .cg-exit .cg-kicker-tab {
-  animation: bcc-panel-out 280ms 70ms ease-in both;
+.bcc-template .cg-exit .cg-kicker-tab,
+.bcc-template.cg-lower-third.breaking .cg-exit .cg-kicker-tab {
+  animation: bcc-panel-out var(--cg-topicOutMs, 240ms) 0ms ease-in both !important;
 }
 
 .bcc-template .cg-exit .cg-headline-row,
@@ -393,16 +411,17 @@
 .bcc-template .cg-exit .cg-paragraph-row,
 .bcc-template .cg-exit .cg-subline-row,
 .bcc-template .cg-exit .cg-social-row,
-.bcc-template .cg-exit .cg-sot-name-row {
-  animation: bcc-text-out 160ms ease-in both;
+.bcc-template .cg-exit .cg-sot-name-row,
+.bcc-template .cg-exit .bcc-credits {
+  animation: bcc-text-out var(--cg-textOutMs, 180ms) var(--text-out-delay, 0ms) ease-in both;
 }
 
 .bcc-template .cg-ticker-bar.cg-ticker-in {
-  animation: bcc-bar-in 480ms cubic-bezier(.16,1,.3,1) both;
+  animation: bcc-bar-in var(--cg-tickerInMs, 560ms) cubic-bezier(.16,1,.3,1) both;
 }
 
 .bcc-template .cg-ticker-bar.cg-ticker-out {
-  animation: bcc-bar-out 480ms cubic-bezier(.65,0,.8,.2) both;
+  animation: bcc-bar-out var(--cg-tickerOutMs, 420ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 @keyframes bcc-bar-in {
@@ -444,16 +463,6 @@
 @keyframes bcc-brand-out {
   from { clip-path: inset(0); transform: translateY(0); opacity: 1; }
   to { clip-path: inset(100% 0 0); transform: translateY(12px); opacity: 0; }
-}
-
-@keyframes bcc-bar-in {
-  from { clip-path: inset(0 100% 0 0); transform: translateY(8px); }
-  to { clip-path: inset(0); transform: translateY(0); }
-}
-
-@keyframes bcc-bar-out {
-  from { clip-path: inset(0); transform: translateY(0); }
-  to { clip-path: inset(0 0 0 100%); transform: translateY(8px); }
 }
 
 /* Standalone / Persistent Master (Logo kiri & Live badge selalu stabil) */
@@ -504,11 +513,7 @@
 }
 
 .bcc-template .bcc-live-badge.cg-layer-out {
-  animation: bcc-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
-}
-
-.cg-all-exit .bcc-template .bcc-live-badge {
-  animation: bcc-brand-out 420ms both;
+  animation: bcc-brand-out var(--cg-liveOutMs, 240ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 @keyframes pulse-dot {
@@ -518,11 +523,6 @@
 
 .bcc-template.no-ticker .cg-standalone-master-wrap {
   bottom: 0;
-}
-
-.cg-all-exit .bcc-template .cg-standalone-master-wrap,
-.cg-all-exit .bcc-template .cg-ticker-bar {
-  animation: bcc-text-out 360ms 100ms ease-in both;
 }
 
 /* Ghost elements */
@@ -611,6 +611,7 @@
   background: transparent;
   border: none;
   padding: 0;
+  animation: bcc-text-in var(--cg-textInMs, 360ms) var(--cg-textInDelayMs, 160ms) cubic-bezier(.16,1,.3,1) both;
 }
 
 .bcc-credits .cg-credit-role-row {

@@ -1,11 +1,18 @@
 import { broadcastMotion, defaultMasterOverlayState, getGraphicRetainMs, hasVisibleMasterLayers, liputan7Motion } from "@newscg/shared";
-import type { OverlayEvent, OverlayPlaybackState } from "@newscg/shared";
+import type { MasterOverlayState, OverlayEvent, OverlayPlaybackState } from "@newscg/shared";
+
+function getDetailSwitchOutMs(master?: MasterOverlayState): number {
+  return master?.broadcastTemplate === "liputan7"
+    ? liputan7Motion.copyOutMs + 20
+    : broadcastMotion.detailOutMs + 20;
+}
 
 export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => void) {
-  let state: OverlayPlaybackState = {
+  const initialState: OverlayPlaybackState = {
     graphic: null, fields: null, master: defaultMasterOverlayState,
     exiting: false, exitAll: false, blackout: false, synced: true, animationKey: 0
   };
+  let state: OverlayPlaybackState = initialState;
   let revision = -1;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending: Extract<OverlayEvent, { type: "TAKE" | "SWITCH_DETAIL" }> | null = null;
@@ -19,8 +26,14 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
     blackout: false, synced: false, animationKey: state.animationKey + 1
   });
   return {
-    initial: state,
+    initial: initialState,
     dispose: cancel,
+    reset() {
+      cancel();
+      revision = -1;
+      state = initialState;
+      publish(state);
+    },
     receive(event: OverlayEvent) {
       if (event.revision !== undefined) {
         if (event.type !== "SYNC" && event.revision <= revision) return;
@@ -37,11 +50,17 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
         }
         case "TAKE": {
           const needsOut = Boolean(state.graphic && state.graphic.id !== event.graphic.id);
+          if (needsOut && state.exiting && !state.exitAll && timer) {
+            // An exit animation is already running for the outgoing graphic.
+            // Replace the queued destination without restarting the active exit timer.
+            pending = event;
+            commit({ master: event.master, exitAll: false, blackout: false, synced: false });
+            break;
+          }
           cancel();
-          commit({ master: event.master, exitAll: false, blackout: false });
           if (needsOut) {
             pending = event;
-            commit({ exiting: true, synced: false });
+            commit({ master: event.master, exitAll: false, blackout: false, exiting: true, synced: false });
             timer = setTimeout(() => {
               const next = pending;
               pending = null;
@@ -49,8 +68,11 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
               if (next) enter(next);
             }, getGraphicRetainMs(state.master));
           } else if (state.graphic && !state.exiting) {
-            commit({ fields: event.fields });
-          } else enter(event);
+            commit({ master: event.master, exitAll: false, blackout: false, fields: event.fields });
+          } else {
+            state = { ...state, master: event.master };
+            enter(event);
+          }
           break;
         }
         case "SWITCH_DETAIL": {
@@ -63,16 +85,29 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
           }
           cancel();
           if (!state.graphic || state.exiting) {
-            commit({ master: event.master });
+            state = { ...state, master: event.master };
             enter({ ...event, type: "TAKE" });
             break;
           }
           const oldFields = state.fields || {};
-          const hasDetail = state.graphic.templateType === "SOT" ||
+          const oldType = state.graphic.templateType;
+          const isPresenter = oldType === "REPORTER" || oldFields.contentMode === "presenter";
+          const hasDetail =
+            (oldType === "SOT" && oldFields.showSot !== "false") ||
+            (isPresenter && Boolean(oldFields.role?.trim() || oldFields.socialHandle?.trim() || oldFields.subline?.trim())) ||
             (oldFields.layoutStyle !== "single" && Boolean(oldFields.subline?.trim()));
           if (hasDetail) {
             pending = event;
-            commit({ fields: { ...oldFields, showDetail: "false", layoutStyle: "single", showSot: "false" }, master: event.master });
+            commit({
+              fields: {
+                ...oldFields,
+                showDetail: "false",
+                layoutStyle: "single",
+                showSot: "false",
+                ...(isPresenter ? { role: "", socialHandle: "", subline: "" } : {})
+              },
+              master: event.master
+            });
             timer = setTimeout(() => {
               const next = pending;
               pending = null;
@@ -80,7 +115,7 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
               // Master changes are broadcast independently during the detail OUT.
               // Preserve the latest master instead of restoring the switch snapshot.
               if (next) commit({ graphic: next.graphic, fields: next.fields });
-            }, broadcastMotion.detailOutMs + 20);
+            }, getDetailSwitchOutMs(state.master));
           } else commit({ graphic: event.graphic, fields: event.fields, master: event.master });
           break;
         }
@@ -98,10 +133,17 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
           break;
         case "CLEAR":
           cancel();
+          if (!state.graphic) {
+            commit({ ...(event.master ? { master: event.master } : {}), exiting: false, exitAll: false, synced: false });
+            break;
+          }
           commit({ ...(event.master ? { master: event.master } : {}), exiting: true, synced: false });
           timer = setTimeout(() => {
+            const next = pending;
+            pending = null;
             timer = undefined;
-            commit({ graphic: null, fields: null, exiting: false });
+            if (next) enter(next);
+            else commit({ graphic: null, fields: null, exiting: false });
           }, getGraphicRetainMs(state.master));
           break;
         case "CLEAR_ALL_IMMEDIATE":

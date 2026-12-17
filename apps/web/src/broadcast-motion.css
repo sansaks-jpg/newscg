@@ -49,10 +49,21 @@
   clip-path: inset(0);
   animation: none !important;
 }
+[data-broadcast-motion] .cnn-template .cg-text-area.credits {
+  overflow: hidden;
+  clip-path: inset(0);
+  animation: none !important;
+}
+[data-broadcast-motion] .cnn-template .cg-text-area.credits > .cg-copy-motion {
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
 [data-broadcast-motion] .cnn-template .cg-headline-row > .cg-copy-motion,
 [data-broadcast-motion] .cnn-template .cg-headline-row-single > .cg-copy-motion,
 [data-broadcast-motion] .cnn-template .cg-presenter-row > .cg-copy-motion,
-[data-broadcast-motion] .cnn-template .cg-paragraph-row > .cg-copy-motion {
+[data-broadcast-motion] .cnn-template .cg-paragraph-row > .cg-copy-motion,
+[data-broadcast-motion] .cnn-template .cg-text-area.credits > .cg-copy-motion {
   width: 100%;
   min-width: 0;
   animation: news-text-in var(--cg-textInMs, 360ms) cubic-bezier(.22,.75,.18,1) var(--cg-textInDelayMs, 160ms) 1 both !important;
@@ -86,7 +97,8 @@
 [data-broadcast-motion] .cnn-template .cg-exit .cg-headline-row > .cg-copy-motion,
 [data-broadcast-motion] .cnn-template .cg-exit .cg-headline-row-single > .cg-copy-motion,
 [data-broadcast-motion] .cnn-template .cg-exit .cg-presenter-row > .cg-copy-motion,
-[data-broadcast-motion] .cnn-template .cg-exit .cg-paragraph-row > .cg-copy-motion {
+[data-broadcast-motion] .cnn-template .cg-exit .cg-paragraph-row > .cg-copy-motion,
+[data-broadcast-motion] .cnn-template .cg-exit .cg-text-area.credits > .cg-copy-motion {
   animation: news-text-out var(--cg-textOutMs, 180ms) cubic-bezier(.55,0,.8,.35) var(--cg-textOutDelayMs, 0ms) 1 both !important;
 }
 [data-broadcast-motion] .cnn-template .cg-exit .cg-subline-row > .cg-copy-motion,
@@ -132,14 +144,12 @@
   animation: news-ticker-item-in var(--cg-tickerItemInMs, 300ms) cubic-bezier(.22,.75,.18,1) var(--cg-tickerItemInDelayMs, 140ms) 1 both !important;
 }
 [data-broadcast-motion] .cnn-template .cg-ticker-bar.cg-ticker-out {
-  animation: cg-bar-out var(--cg-tickerOutMs, 480ms) cubic-bezier(.65,0,.8,.2) 0ms 1 both !important;
+  animation: news-ticker-out var(--cg-tickerOutMs, 420ms) cubic-bezier(.55,0,.8,.35) 0ms 1 both !important;
 }
 [data-broadcast-motion] .cnn-template .cg-ticker-out > .cg-ticker-badge,
-[data-broadcast-motion] .cnn-template .cg-ticker-out > .cg-ticker-content {
-  animation: news-ticker-item-out var(--cg-tickerItemOutMs, 180ms) cubic-bezier(.55,0,.8,.35) 0ms 1 both !important;
-}
+[data-broadcast-motion] .cnn-template .cg-ticker-out > .cg-ticker-content,
 [data-broadcast-motion] .cnn-template .cg-ticker-out > .cg-ticker-clock {
-  animation: none !important;
+  animation: news-ticker-item-out var(--cg-tickerItemOutMs, 180ms) cubic-bezier(.55,0,.8,.35) 0ms 1 both !important;
 }
 
 /* Placeholders and standby ghosts are not on-air elements. */

@@ -221,6 +221,7 @@ export default function RadarBeritaPreview() {
           isExiting={state.exiting}
           exitAll={state.exitAll}
           blackout={state.blackout}
+          isLive={state.graphic?.templateType === "CREDITS"}
         />
       </div>
 

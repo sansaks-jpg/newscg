@@ -176,7 +176,14 @@ export function KontrolView({
               kind="preview"
               type={k.previewGraphic?.templateType || null}
               fields={k.effectivePreviewFields}
-              master={k.stagedMaster}
+              master={{
+                ...k.stagedMaster,
+                tickerText:
+                  k.stagedMaster.tickerText?.trim() ||
+                  master.tickerText?.trim() ||
+                  "INFORMASI TERKINI • SIARAN LANGSUNG • DATA TERVERIFIKASI NEWS CG",
+                tickerSpeed: k.stagedMaster.tickerSpeed ?? master.tickerSpeed ?? 85
+              }}
               canvasBackdrop={canvasBackdrop}
               statusText={k.isSameCueOnAir ? "Sama dengan Program" : "Siap"}
             />

@@ -27,6 +27,10 @@
   justify-content: flex-end;
   pointer-events: none;
   filter: none;
+  --panel-in: var(--cg-panelInMs, 600ms);
+  --panel-out: var(--cg-panelOutMs, 360ms);
+  --panel-out-delay: var(--cg-panelOutDelayMs, 260ms);
+  --text-out-delay: 0ms;
 }
 
 .radar-berita-template.cg-lower-third.no-ticker {
@@ -63,7 +67,7 @@
 }
 
 .radar-berita-template .cg-logo-box-left.cg-layer-out {
-  animation: radar-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
+  animation: radar-brand-out var(--cg-logoOutMs, 400ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 /* Spacer transparan di content layer agar bar headline pas berdampingan dengan logo master */
@@ -153,7 +157,7 @@
 
 .radar-berita-template .cg-kicker-tab.cg-kicker-out,
 .radar-berita-template.cg-lower-third.breaking .cg-kicker-tab.cg-kicker-out {
-  animation: radar-tab-out 280ms 70ms ease-in both !important;
+  animation: radar-tab-out var(--cg-topicOutMs, 240ms) 0ms ease-in both !important;
 }
 
 /* 6. Bar Judul Deep Blue (Upper Headline Plate) */
@@ -375,17 +379,25 @@
 
 /* 10. Exit Animations (Identik dengan BCC / CNN) */
 .radar-berita-template .cg-content-layer.cg-exit {
+  --panel-out: var(--cg-panelOutMs, 360ms);
+  --panel-out-delay: var(--cg-panelOutDelayMs, 260ms);
+  --text-out-delay: 0ms;
   animation: none !important;
+}
+
+.radar-berita-template .cg-content-layer.cg-has-topic.cg-exit {
+  --panel-out-delay: var(--cg-panelOutWithTopicDelayMs, 420ms);
+  --text-out-delay: var(--cg-topicOutMs, 240ms);
 }
 
 .radar-berita-template .cg-exit .cg-headline-plate,
 .radar-berita-template .cg-exit .cg-subline-plate {
-  animation: radar-panel-out var(--panel-out, 360ms) var(--panel-out-delay, 140ms) cubic-bezier(.7,0,.84,0) both;
+  animation: radar-panel-out var(--panel-out, var(--cg-panelOutMs, 360ms)) var(--panel-out-delay, var(--cg-panelOutDelayMs, 260ms)) cubic-bezier(.7,0,.84,0) both;
 }
 
 .radar-berita-template .cg-exit .cg-kicker-tab,
 .radar-berita-template.cg-lower-third.breaking .cg-exit .cg-kicker-tab {
-  animation: radar-tab-out 280ms 70ms ease-in both !important;
+  animation: radar-tab-out var(--cg-topicOutMs, 240ms) 0ms ease-in both !important;
 }
 
 .radar-berita-template .cg-exit .cg-headline-row,
@@ -396,16 +408,16 @@
 .radar-berita-template .cg-exit .cg-social-row,
 .radar-berita-template .cg-exit .cg-sot-name-row,
 .radar-berita-template .cg-exit .cg-sot-role-row,
-.radar-berita-template .cg-exit .cg-credit-content {
-  animation: radar-text-out 160ms ease-in both;
+.radar-berita-template .cg-exit .radar-credits {
+  animation: radar-text-out var(--cg-textOutMs, 180ms) var(--text-out-delay, 0ms) ease-in both;
 }
 
 .radar-berita-template .cg-ticker-bar.cg-ticker-in {
-  animation: radar-bar-in 480ms cubic-bezier(.16,1,.3,1) both;
+  animation: radar-bar-in var(--cg-tickerInMs, 560ms) cubic-bezier(.16,1,.3,1) both;
 }
 
 .radar-berita-template .cg-ticker-bar.cg-ticker-out {
-  animation: radar-bar-out 480ms cubic-bezier(.65,0,.8,.2) both;
+  animation: radar-bar-out var(--cg-tickerOutMs, 420ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 @keyframes radar-panel-in {
@@ -516,11 +528,7 @@
 }
 
 .radar-berita-template .radar-live-badge.cg-layer-out {
-  animation: radar-brand-out 420ms cubic-bezier(.65,0,.8,.2) both;
-}
-
-.cg-all-exit .radar-berita-template .radar-live-badge {
-  animation: radar-brand-out 420ms both;
+  animation: radar-brand-out var(--cg-liveOutMs, 240ms) cubic-bezier(.65,0,.8,.2) both;
 }
 
 @keyframes radar-pulse-dot {
@@ -530,14 +538,6 @@
 
 .radar-berita-template.no-ticker .cg-standalone-master-wrap {
   bottom: 0;
-}
-
-.cg-all-exit .radar-berita-template .cg-logo-box-left {
-  animation: radar-brand-out 420ms both;
-}
-
-.cg-all-exit .radar-berita-template .cg-ticker-bar {
-  animation: radar-bar-out 480ms both;
 }
 
 /* 12. Ghost elements */
@@ -654,6 +654,7 @@
   background: transparent;
   border: none;
   padding: 0;
+  animation: radar-text-in var(--cg-textInMs, 360ms) var(--cg-textInDelayMs, 160ms) cubic-bezier(.16,1,.3,1) both;
 }
 
 .radar-credits .cg-credit-role-row {

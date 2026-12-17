@@ -11,7 +11,8 @@ import { useLiputan7WeatherCycle } from "./useLiputan7WeatherCycle";
 
 const style = {
   ...Object.fromEntries(Object.entries(liputan7Palette).map(([key, color]) => [`--l7-${key}`, color])),
-  ...Object.fromEntries(Object.entries(liputan7Motion).map(([key, duration]) => [`--l7-${key}`, `${duration}ms`]))
+  ...Object.fromEntries(Object.entries(liputan7Motion).map(([key, duration]) => [`--l7-${key}`, `${duration}ms`])),
+  "--l7-liveOutMs": `${broadcastMotion.liveOutMs}ms`
 } as CSSProperties;
 
 function WeatherSymbol({ condition, isDaytime }: { condition: WeatherCondition; isDaytime: boolean }) {
@@ -24,20 +25,28 @@ export function Liputan7Graphic({ type, fields, master = defaultMasterOverlaySta
   isExiting = false, exitAll = false, ghostPreview = false, ghostFields, onAutoClear, isLive = false }: BroadcastGraphicProps) {
   const data = fields || {};
   const isCredits = type === "CREDITS" || Boolean(data.creditList);
-  const nameMode = type === "REPORTER" || (type === "SOT" && data.showSot !== "false") || data.contentMode === "presenter" || data.contentMode === "sot";
+  const isPresenter = type === "REPORTER" || data.contentMode === "presenter";
+  const isSot = type === "SOT" || data.contentMode === "sot";
+  const nameMode = isPresenter || isSot;
   const title = nameMode ? data.name || data.headline || "" : data.headline || data.text || "";
   const rawDetail = nameMode ? data.role || data.socialHandle || data.subline || "" : data.subline || "";
   const detail = formatEydDetail(rawDetail);
   const hasContent = type && type !== "LOCATION" && Boolean(isCredits || title || data.creditList);
-  const showDetail = !isCredits && Boolean(detail && (nameMode || (data.layoutStyle !== "single" && data.showDetail !== "false")));
+  const showDetail = !isCredits && Boolean(detail && (isPresenter || (isSot ? data.showSot !== "false" : data.layoutStyle !== "single" && data.showDetail !== "false")));
   const detailLayer = useLayerPresence(showDetail && !isExiting, isExiting ? liputan7Motion.retainMs : liputan7Motion.copyOutMs + 20, contentKey);
   const single = isCredits || (!showDetail && !detailLayer.present && !(ghostPreview && ghostFields?.subline));
   const [lastDetail, setLastDetail] = useState(detail);
   useEffect(() => { if (detail) setLastDetail(detail); }, [detail]);
 
+  // Tab topik / highlight di atas panel utama
+  const showTopic = Boolean(data.kicker && data.showKicker !== "false" && !nameMode && !isCredits);
+  const topicLayer = useLayerPresence(showTopic && !isExiting, liputan7Motion.locationOutMs + 20, contentKey);
+  const [lastTopic, setLastTopic] = useState(data.kicker || "");
+  useEffect(() => { if (data.kicker) setLastTopic(data.kicker); }, [data.kicker]);
+
   // Tab lokasi siaran di pojok kiri atas
   const hasLocation = !isCredits && Boolean(data.location?.trim()) && (type === "LOCATION" || data.showLocation !== "false");
-  const locationLayer = useLayerPresence(hasLocation && !isExiting, liputan7Motion.locationInMs + 20, contentKey);
+  const locationLayer = useLayerPresence(hasLocation && !isExiting, liputan7Motion.locationOutMs + 20, contentKey);
   const [lastLocation, setLastLocation] = useState(data.location || "");
   useEffect(() => { if (data.location) setLastLocation(data.location); }, [data.location]);
 
@@ -70,24 +79,24 @@ export function Liputan7Graphic({ type, fields, master = defaultMasterOverlaySta
         <div className="l7-title-plate">
           <div className="l7-title-surface" />
           <div className="l7-title-viewport">
-            {isCredits ? (
-              <CreditTitlePlate
-                fields={data}
-                isExiting={isExiting}
-                isLive={isLive}
-                onAutoClear={onAutoClear}
-                className="l7-credits"
-              />
-            ) : (
-              <div className="l7-title-copy">
+            <div className="l7-title-copy">
+              {isCredits ? (
+                <CreditTitlePlate
+                  fields={data}
+                  isExiting={isExiting}
+                  isLive={isLive}
+                  onAutoClear={onAutoClear}
+                  className="l7-credits"
+                />
+              ) : (
                 <AutoSquishText
                   text={title}
                   minScale={nameMode ? 1 : liputan7HeadlineFit.minScale}
                   {...(!nameMode ? single ? liputan7HeadlineFit.single : liputan7HeadlineFit.detail : {})}
                   style={{ height: "100%" }}
                 />
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
         {!isCredits && (
@@ -103,7 +112,11 @@ export function Liputan7Graphic({ type, fields, master = defaultMasterOverlaySta
           </div>
         )}
       </div>
-      {data.kicker && data.showKicker !== "false" && !nameMode && !isCredits && <div className="l7-topic"><AutoSquishText text={data.kicker} minScale={1} /></div>}
+      {topicLayer.present && (data.kicker || lastTopic) && (
+        <div className={`l7-topic ${isExiting || topicLayer.exiting ? "l7-out" : ""}`}>
+          <AutoSquishText text={data.kicker || lastTopic} minScale={1} />
+        </div>
+      )}
     </div>}
     {locationLayer.present && type && fields ? <div key={`location-${contentKey}`} className={`l7-location ${isExiting || locationLayer.exiting ? "l7-out" : ""} ${type === "LOCATION" ? "l7-location-only" : ""}`}>
       <div className="l7-location-surface" /><div className="l7-location-copy"><AutoSquishText text={data.location || lastLocation} minScale={1} /></div>

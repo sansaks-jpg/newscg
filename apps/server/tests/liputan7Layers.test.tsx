@@ -256,6 +256,8 @@ describe.each([{ name: "output", Component: OverlayWindow }, { name: "Program", 
     expect(element(".l7-live-badge")?.textContent).toBe("LIVE");
     expect(element(".l7-live-badge .live-dot")).not.toBeNull();
 
+    expect(element(".liputan7-template")!.style.getPropertyValue("--l7-liveOutMs")).toBe(`${broadcastMotion.liveOutMs}ms`);
+
     // Turning off live badge smoothly exits it while program logo remains
     await send({ type: "MASTER_UPDATE", master: { ...master, showLiveBadge: false, showProgramLogo: true } });
     expect(element(".l7-live-badge")?.className).toContain("l7-layer-out");
@@ -267,6 +269,41 @@ describe.each([{ name: "output", Component: OverlayWindow }, { name: "Program", 
     await send({ type: "MASTER_UPDATE", master: { ...master, showLiveBadge: true, showProgramLogo: true } });
     expect(element(".l7-live-badge")).not.toBeNull();
     expect(element(".l7-live-badge")?.className).toContain("l7-layer-in");
+  });
+
+  it("animates SOT detail out on SWITCH_DETAIL without unmounting content or swapping title mid-exit", async () => {
+    await act(async () => root.render(createElement(Component)));
+    const sotWithHeadlineFields = { name: "Budi Santoso", role: "Pengamat Ekonomi", headline: "JUDUL BUKAN NAMA", showSot: "true" };
+    const sotWithHeadline: GraphicItem = { ...graphic, id: "SOT-1", templateType: "SOT", draftFields: sotWithHeadlineFields };
+    const sotNoHeadlineFields = { name: "Siti Rahma", role: "Warga Jakarta", showSot: "true" };
+    const sotNoHeadline: GraphicItem = { ...graphic, id: "SOT-2", templateType: "SOT", draftFields: sotNoHeadlineFields };
+
+    await send({ type: "TAKE", graphic: sotWithHeadline, fields: sotWithHeadlineFields, master });
+    await advance(liputan7Motion.panelInMs);
+    expect(element(".l7-title-copy")?.textContent).toBe("Budi Santoso");
+    expect(element(".l7-detail-copy")?.textContent).toBe("Pengamat Ekonomi");
+
+    // SWITCH_DETAIL from SOT with headline populated: keeps name in title plate while animating detail OUT
+    await send({ type: "SWITCH_DETAIL", graphic: sotNoHeadline, fields: sotNoHeadlineFields, master });
+    expect(element(".l7-content")).not.toBeNull();
+    expect(element(".l7-title-copy")?.textContent).toBe("Budi Santoso");
+    expect(element(".l7-detail-viewport")?.classList.contains("l7-detail-out")).toBe(true);
+    expect(getComputedStyle(element(".l7-detail-copy")!).animation).toContain("l7-copy-out");
+
+    await advance(liputan7Motion.copyOutMs + 20);
+    expect(element(".l7-title-copy")?.textContent).toBe("Siti Rahma");
+    expect(element(".l7-detail-copy")?.textContent).toBe("Warga Jakarta");
+
+    // SWITCH_DETAIL from SOT without headline/text: keeps .l7-content mounted while animating detail OUT
+    await send({ type: "SWITCH_DETAIL", graphic, fields, master });
+    expect(element(".l7-content")).not.toBeNull();
+    expect(element(".l7-title-copy")?.textContent).toBe("Siti Rahma");
+    expect(element(".l7-detail-viewport")?.classList.contains("l7-detail-out")).toBe(true);
+    expect(getComputedStyle(element(".l7-detail-copy")!).animation).toContain("l7-copy-out");
+
+    await advance(liputan7Motion.copyOutMs + 20);
+    expect(element(".l7-title-copy")?.textContent).toBe("HEADLINE UTAMA");
+    expect(element(".l7-detail-copy")?.textContent).toBe("Detail Berita");
   });
 });
 
@@ -344,5 +381,42 @@ describe("package selection and local gallery", () => {
     expect(getComputedStyle(topic!)).toMatchObject({ left: "0px", bottom: "146px" });
     expect(streams).toHaveLength(0);
     expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("/api/weather"))).toBe(true);
+  });
+
+  it("renders CREDITS inside .l7-title-copy and animates .l7-topic out on live UPDATE", async () => {
+    await act(async () => root.render(createElement(OverlayWindow)));
+    const creditsGraphic: GraphicItem = {
+      ...graphic,
+      id: "g-credits",
+      templateType: "CREDITS",
+      draftFields: { creditList: "PRODUSER: BUDI SANTOSO\nEDITOR: SITI RAHMA" }
+    };
+    await send({ type: "SYNC", onAir: true, graphic: creditsGraphic, fields: creditsGraphic.draftFields, master });
+    await advance(liputan7Motion.panelInMs);
+
+    const creditsInCopy = element(".l7-title-viewport .l7-title-copy .l7-credits.cg-credit-box");
+    expect(creditsInCopy).not.toBeNull();
+    expect(creditsInCopy?.textContent).toContain("BUDI SANTOSO");
+
+    // Switch to a topic graphic and toggle topic OFF via live UPDATE -> animates out before unmount
+    const topicFields = { ...fields, kicker: "HIGHLIGHT", showTopic: "true" };
+    await send({ type: "TAKE", graphic: { ...graphic, draftFields: topicFields }, fields: topicFields, master });
+    await advance(liputan7Motion.retainMs + liputan7Motion.panelInMs);
+    expect(element(".l7-topic")?.textContent).toBe("HIGHLIGHT");
+    expect(element(".l7-topic")?.classList.contains("l7-out")).toBe(false);
+
+    await send({
+      type: "UPDATE",
+      graphicId: graphic.id,
+      fields: { ...fields, kicker: "", showTopic: "false" },
+      master
+    });
+    const exitingTopic = element(".l7-topic");
+    expect(exitingTopic).not.toBeNull();
+    expect(exitingTopic?.classList.contains("l7-out")).toBe(true);
+    expect(getComputedStyle(exitingTopic!).animation).toContain("l7-location-out");
+
+    await advance(liputan7Motion.locationOutMs + 20);
+    expect(element(".l7-topic")).toBeNull();
   });
 });

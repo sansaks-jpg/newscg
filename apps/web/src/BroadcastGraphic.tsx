@@ -62,7 +62,7 @@ function CnnGraphic({
   const hasLocation = Boolean(effectiveFields.location && effectiveFields.location.trim().length > 0);
   const showLocationTag = !isCredits && (isLocationOnly ? hasLocation : (hasLocation && effectiveFields.showLocation !== "false"));
 
-  const locationLayer = useLayerPresence(showLocationTag && !isExiting, broadcastMotion.locationOutMs + 20);
+  const locationLayer = useLayerPresence(showLocationTag && !isExiting, broadcastMotion.locationOutMs + 20, contentKey);
   const [lastLocation, setLastLocation] = useState(effectiveFields.location || "");
   useEffect(() => { if (effectiveFields.location) setLastLocation(effectiveFields.location); }, [effectiveFields.location]);
 
@@ -77,7 +77,7 @@ function CnnGraphic({
     contentMode === "headline" &&
     hasKicker;
 
-  const kickerLayer = useLayerPresence(shouldShowKicker && !isExiting, broadcastMotion.topicOutMs + 20);
+  const kickerLayer = useLayerPresence(shouldShowKicker && !isExiting, broadcastMotion.topicOutMs + 20, contentKey);
   const [lastKicker, setLastKicker] = useState(effectiveFields.kicker || "");
   useEffect(() => { if (effectiveFields.kicker) setLastKicker(effectiveFields.kicker); }, [effectiveFields.kicker]);
   const kickerText = effectiveFields.kicker || (isBreaking ? "BREAKING NEWS" : "");
@@ -117,11 +117,11 @@ function CnnGraphic({
 
   const rawSocial = effectiveFields.socialHandle || rawSubline;
   const socialText = rawSocial.startsWith("@") ? rawSocial : formatEydDetail(rawSocial);
-  const socialLayer = useLayerPresence(contentMode === "presenter" && Boolean(socialText) && !isExiting, broadcastMotion.detailOutMs + 20);
+  const socialLayer = useLayerPresence(contentMode === "presenter" && Boolean(socialText), broadcastMotion.detailOutMs + 20, contentKey);
   const [lastSocialText, setLastSocialText] = useState(socialText);
   useEffect(() => { if (socialText) setLastSocialText(socialText); }, [socialText]);
-  const detailLayer = useLayerPresence(hasSubline && !isSingleLayout && !isExiting && contentMode === "headline", broadcastMotion.detailOutMs + 20);
-  const sotLayer = useLayerPresence(contentMode === "sot" && effectiveFields.showSot !== "false" && !isExiting, broadcastMotion.detailOutMs + 20);
+  const detailLayer = useLayerPresence(hasSubline && !isSingleLayout && contentMode === "headline", broadcastMotion.detailOutMs + 20, contentKey);
+  const sotLayer = useLayerPresence(contentMode === "sot" && effectiveFields.showSot !== "false", broadcastMotion.detailOutMs + 20, contentKey);
   const [lastSubline, setLastSubline] = useState(sublineText);
   useEffect(() => { if (sublineText) setLastSubline(sublineText); }, [sublineText]);
   const isEffectiveSingleLayout = isSingleLayout && !ghostSublineText && !detailLayer.present && !sotLayer.present;
@@ -161,7 +161,7 @@ function CnnGraphic({
       >
         {/* Layer Konten (Kicker & Main Box) — Tampil jika ada materi ON AIR */}
         {hasContent && (
-          <div key={contentKey} className={`cg-content-layer ${kickerLayer.present && !isCredits ? "cg-has-topic" : ""} ${exitClass}`}>
+          <div key={contentKey} className={`cg-content-layer ${(kickerLayer.present || (isExiting && shouldShowKicker)) && !isCredits ? "cg-has-topic" : ""} ${exitClass}`}>
             {/* Kicker Tab di Atas Kotak Putih */}
             {!isCredits && kickerLayer.present ? (
               <div className={`cg-kicker-tab ${kickerLayer.exiting ? "cg-kicker-out" : ""}`}>
@@ -178,14 +178,16 @@ function CnnGraphic({
             <div className={`cg-main-box ${isCredits ? "single-layout credits" : isEffectiveSingleLayout ? "single-layout" : ""} ${contentMode}`}>
               {isCredits ? (
                 <div className="cg-text-area single-layout credits">
-                  <CreditTitlePlate
-                    fields={effectiveFields}
-                    isExiting={isExiting}
-                    isMini={isMini}
-                    isLive={isLive}
-                    onAutoClear={onAutoClear}
-                    className="cnn-credits"
-                  />
+                  <div className="cg-copy-motion">
+                    <CreditTitlePlate
+                      fields={effectiveFields}
+                      isExiting={isExiting}
+                      isMini={isMini}
+                      isLive={isLive}
+                      onAutoClear={onAutoClear}
+                      className="cnn-credits"
+                    />
+                  </div>
                 </div>
               ) : (
                 <div className={`cg-text-area ${isEffectiveSingleLayout ? "single-layout" : ""} ${contentMode}`}>
@@ -380,7 +382,8 @@ export function BroadcastClock({
     return () => clearInterval(timer);
   }, [timezone, customLabel, showTimezone]);
 
-  return <span>{timeStr || `09:35${showTimezone ? ` ${timezone}` : ""}`}</span>;
+  const fallbackLabel = timezone === "CUSTOM" ? (customLabel || "WIB") : timezone;
+  return <span>{timeStr || `09:35${showTimezone ? ` ${fallbackLabel}` : ""}`}</span>;
 }
 
 export function BroadcastPreviewBox({

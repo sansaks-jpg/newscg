@@ -310,5 +310,27 @@ describe("BCC News Template ('output' and 'preview')", () => {
     await advance(broadcastMotion.liveOutMs + 50);
     expect(element(".bcc-live-badge")).toBeNull();
   });
+
+  it("renders BCC CREDITS inside .bcc-credits animation wrapper and animates out on CLEAR", async () => {
+    await act(async () => { root.render(createElement(OverlayWindow)); });
+    const creditsGraphic: GraphicItem = {
+      ...graphic,
+      id: "bcc-credits-1",
+      templateType: "CREDITS",
+      draftFields: { creditList: "PRODUSER: ANDI WIJAYA\nKAMERAMEN: RINA PUTRI" }
+    };
+    await send({ type: "SYNC", onAir: true, graphic: creditsGraphic, fields: creditsGraphic.draftFields, master });
+    await advance(broadcastMotion.panelInMs);
+
+    const creditsEl = element(".bcc-template .cg-headline-plate.single-layout.credits .bcc-credits.cg-credit-box");
+    expect(creditsEl).not.toBeNull();
+    expect(creditsEl?.textContent).toContain("ANDI WIJAYA");
+
+    await send({ type: "CLEAR", master });
+    expect(element(".cg-content-layer")?.classList.contains("cg-exit")).toBe(true);
+    expect(element(".bcc-template .cg-exit .bcc-credits")).not.toBeNull();
+    await advance(broadcastMotion.retainMs + 50);
+    expect(element(".bcc-credits")).toBeNull();
+  });
 });
 
