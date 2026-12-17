@@ -66,7 +66,7 @@
 .l7-ghost { opacity: .35; }
 .l7-layer-in { animation: l7-logo-in var(--l7-logoInMs) cubic-bezier(.22,1,.36,1) both; }
 .l7-layer-out { animation: l7-logo-out var(--l7-logoOutMs) ease-in both; }
-.l7-live-badge.l7-layer-out { animation-duration: var(--cg-liveOutMs, 240ms); }
+.l7-live-badge.l7-layer-out { animation-duration: var(--l7-liveOutMs, 240ms); }
 .l7-weather-out { animation: l7-weather-out var(--l7-weatherMorphMs) cubic-bezier(.45,0,.25,1) both; }
 .l7-out .l7-title-copy, .l7-out .l7-detail-out .l7-detail-copy { animation: l7-copy-out var(--l7-copyOutMs) cubic-bezier(.42,0,.58,1) var(--l7-copyOutDelayMs) both; }
 .l7-detail-out .l7-detail-copy { animation: l7-copy-out var(--l7-copyOutMs) cubic-bezier(.42,0,.58,1) both; }

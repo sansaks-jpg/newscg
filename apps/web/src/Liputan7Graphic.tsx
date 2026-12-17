@@ -11,7 +11,8 @@ import { useLiputan7WeatherCycle } from "./useLiputan7WeatherCycle";
 
 const style = {
   ...Object.fromEntries(Object.entries(liputan7Palette).map(([key, color]) => [`--l7-${key}`, color])),
-  ...Object.fromEntries(Object.entries(liputan7Motion).map(([key, duration]) => [`--l7-${key}`, `${duration}ms`]))
+  ...Object.fromEntries(Object.entries(liputan7Motion).map(([key, duration]) => [`--l7-${key}`, `${duration}ms`])),
+  "--l7-liveOutMs": `${broadcastMotion.liveOutMs}ms`
 } as CSSProperties;
 
 function WeatherSymbol({ condition, isDaytime }: { condition: WeatherCondition; isDaytime: boolean }) {
@@ -24,12 +25,14 @@ export function Liputan7Graphic({ type, fields, master = defaultMasterOverlaySta
   isExiting = false, exitAll = false, ghostPreview = false, ghostFields, onAutoClear, isLive = false }: BroadcastGraphicProps) {
   const data = fields || {};
   const isCredits = type === "CREDITS" || Boolean(data.creditList);
-  const nameMode = type === "REPORTER" || data.contentMode === "presenter" || ((type === "SOT" || data.contentMode === "sot") && data.showSot !== "false");
+  const isPresenter = type === "REPORTER" || data.contentMode === "presenter";
+  const isSot = type === "SOT" || data.contentMode === "sot";
+  const nameMode = isPresenter || isSot;
   const title = nameMode ? data.name || data.headline || "" : data.headline || data.text || "";
   const rawDetail = nameMode ? data.role || data.socialHandle || data.subline || "" : data.subline || "";
   const detail = formatEydDetail(rawDetail);
   const hasContent = type && type !== "LOCATION" && Boolean(isCredits || title || data.creditList);
-  const showDetail = !isCredits && Boolean(detail && (nameMode || (data.layoutStyle !== "single" && data.showDetail !== "false")));
+  const showDetail = !isCredits && Boolean(detail && (isPresenter || (isSot ? data.showSot !== "false" : data.layoutStyle !== "single" && data.showDetail !== "false")));
   const detailLayer = useLayerPresence(showDetail && !isExiting, isExiting ? liputan7Motion.retainMs : liputan7Motion.copyOutMs + 20, contentKey);
   const single = isCredits || (!showDetail && !detailLayer.present && !(ghostPreview && ghostFields?.subline));
   const [lastDetail, setLastDetail] = useState(detail);

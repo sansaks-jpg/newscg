@@ -330,7 +330,7 @@ export function subscribeLiveStream(role: StreamRole, listener: StreamListener, 
   listener.onStatus?.(conn.status);
   if (conn.lastSyncEvent) listener.onEvent?.(conn.lastSyncEvent);
   if (conn.lastLiveState) listener.onLiveState?.(conn.lastLiveState);
-  if (existed) conn.requestSync();
+  if (existed && !conn.lastSyncEvent) conn.requestSync();
 
   return () => {
     const active = connections.get(key);

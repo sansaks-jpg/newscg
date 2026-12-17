@@ -98,7 +98,16 @@ export function createOverlayPlayback(publish: (state: OverlayPlaybackState) => 
             (oldFields.layoutStyle !== "single" && Boolean(oldFields.subline?.trim()));
           if (hasDetail) {
             pending = event;
-            commit({ fields: { ...oldFields, showDetail: "false", layoutStyle: "single", showSot: "false" }, master: event.master });
+            commit({
+              fields: {
+                ...oldFields,
+                showDetail: "false",
+                layoutStyle: "single",
+                showSot: "false",
+                ...(isPresenter ? { role: "", socialHandle: "", subline: "" } : {})
+              },
+              master: event.master
+            });
             timer = setTimeout(() => {
               const next = pending;
               pending = null;

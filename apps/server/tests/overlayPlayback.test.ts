@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultMasterOverlayState, broadcastMotion, liputan7Motion, masterOverlayPatchSchema } from "@newscg/shared";
 import type { GraphicItem, OverlayPlaybackState } from "@newscg/shared";
 import { createOverlayPlayback } from "../../web/src/overlayPlayback";
+import { subscribeLiveStream } from "../../web/src/liveStream";
 import { advanceTicker, tickerCopies, tickerFrameDue } from "../../web/src/tickerMotion";
 
 const master = { ...defaultMasterOverlayState, showLogo: true, showTicker: true };
@@ -316,5 +317,98 @@ describe("ticker canvas motion", () => {
     // Lower revision from a newly opened session is accepted after reset()
     take("B", 1);
     expect(state().graphic?.id).toBe("B");
+  });
+
+  it("clears presenter role, socialHandle, and subline on SWITCH_DETAIL intermediate commit", () => {
+    const { player, state } = setup();
+    const reporter = { id: "REP1", templateType: "REPORTER", draftFields: { name: "Dina", role: "Reporter", socialHandle: "@dina", subline: "Jakarta" } } as GraphicItem;
+    player.receive({
+      type: "TAKE",
+      graphic: reporter,
+      fields: { name: "Dina", role: "Reporter", socialHandle: "@dina", subline: "Jakarta" },
+      master
+    });
+    player.receive({
+      type: "SWITCH_DETAIL",
+      graphic: graphic("H2"),
+      fields: { headline: "BERITA UTAMA", subline: "Detail baru" },
+      master
+    });
+
+    // Intermediate commit keeps outgoing graphic while clearing presenter detail fields for OUT animation
+    expect(state().graphic?.id).toBe("REP1");
+    expect(state().fields).toMatchObject({
+      name: "Dina",
+      role: "",
+      socialHandle: "",
+      subline: "",
+      showDetail: "false",
+      layoutStyle: "single",
+      showSot: "false"
+    });
+
+    vi.advanceTimersByTime(broadcastMotion.detailOutMs + 20);
+    expect(state().graphic?.id).toBe("H2");
+    expect(state().fields).toEqual({ headline: "BERITA UTAMA", subline: "Detail baru" });
+  });
+});
+
+describe("liveStream shared connection sync", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("only requests server sync for a new listener when no lastSyncEvent is cached", () => {
+    const sockets: Array<{
+      readyState: number;
+      send: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+      onopen?: () => void;
+      onmessage?: (ev: { data: string }) => void;
+      onclose?: () => void;
+    }> = [];
+
+    class MockWebSocket {
+      static OPEN = 1;
+      readyState = 1;
+      send = vi.fn();
+      close = vi.fn();
+      onopen?: () => void;
+      onmessage?: (ev: { data: string }) => void;
+      onclose?: () => void;
+      constructor(_url: string) {
+        sockets.push(this);
+      }
+    }
+
+    vi.stubGlobal("window", { location: { protocol: "http:", host: "localhost:3000" } });
+    vi.stubGlobal("WebSocket", MockWebSocket);
+
+    const listener1Events: string[] = [];
+    const listener2Events: string[] = [];
+    const listener3Events: string[] = [];
+
+    // 1. Existing connection WITHOUT lastSyncEvent -> attaching a second listener requests sync
+    const unsub1 = subscribeLiveStream("monitor", { onEvent: (e) => listener1Events.push(e.type) }, "sync-test");
+    expect(sockets).toHaveLength(1);
+    const ws = sockets[0];
+    expect(ws.send).not.toHaveBeenCalled();
+
+    const unsub2 = subscribeLiveStream("monitor", { onEvent: (e) => listener2Events.push(e.type) }, "sync-test");
+    expect(ws.send).toHaveBeenCalledTimes(1);
+    expect(ws.send).toHaveBeenCalledWith("sync");
+
+    // 2. Once a SYNC/TAKE event has populated lastSyncEvent, attaching another listener replays cached SYNC without ws.send("sync")
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "TAKE", graphic: graphic("G1"), fields: { headline: "G1" }, master, revision: 1 })
+    });
+    const unsub3 = subscribeLiveStream("monitor", { onEvent: (e) => listener3Events.push(e.type) }, "sync-test");
+    expect(ws.send).toHaveBeenCalledTimes(1);
+    expect(listener3Events).toEqual(["SYNC"]);
+    expect(listener1Events).toEqual(["TAKE"]);
+
+    unsub1();
+    unsub2();
+    unsub3();
   });
 });

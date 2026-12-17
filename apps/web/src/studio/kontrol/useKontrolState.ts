@@ -62,6 +62,16 @@ function areFieldsEqual(
   return true;
 }
 
+function hasMasterLayerDiff(a: MasterOverlayState, b: MasterOverlayState): boolean {
+  return (
+    a.showLogo !== b.showLogo ||
+    a.showProgramLogo !== b.showProgramLogo ||
+    a.showLiveBadge !== b.showLiveBadge ||
+    a.showTicker !== b.showTicker ||
+    a.showWeather !== b.showWeather
+  );
+}
+
 function isCreditsGraphic(
   graphic: GraphicItem | null | undefined,
   fields?: Record<string, string> | null
@@ -531,19 +541,23 @@ export function useKontrolState({
           onToast("Headline berita ini belum tersedia.");
           return;
         }
+        const targetSavedFields = normalizeHeadlineTopicFields(
+          targetHeadline.templateType,
+          targetHeadline.draftFields
+        );
         const restoredFields =
           previous && sotReturnRef.current
             ? sotReturnRef.current.fields
-            : normalizeHeadlineTopicFields(
-                targetHeadline.templateType,
-                targetHeadline.draftFields
-              );
+            : targetSavedFields;
         sotReturnRef.current = null;
         setSelectedGraphicId(targetHeadline.id);
         setPresetMode("cue");
         setStagedFields(restoredFields);
         setFieldHistory([]);
-        isDirtyRef.current = false;
+        isDirtyRef.current = !areFieldsEqual(
+          normalizeHeadlineTopicFields(targetHeadline.templateType, restoredFields),
+          targetSavedFields
+        );
         return;
       }
       let nextIdx = 0;
@@ -590,15 +604,19 @@ export function useKontrolState({
             ? "true"
             : "false"
         : "false";
-      setSelectedGraphicId(targetSot.id);
-      setPresetMode("cue");
-      setStagedFields({
+      const nextSotFields = {
         ...baseSot,
         location: inheritedLocation,
         showLocation: inheritedShowLocation
-      });
+      };
+      setSelectedGraphicId(targetSot.id);
+      setPresetMode("cue");
+      setStagedFields(nextSotFields);
       setFieldHistory([]);
-      isDirtyRef.current = false;
+      isDirtyRef.current = !areFieldsEqual(
+        normalizeHeadlineTopicFields(targetSot.templateType, nextSotFields),
+        baseSot
+      );
     },
     [
       sotCues,
@@ -655,12 +673,7 @@ export function useKontrolState({
   const hasCueDiffOnAir = Boolean(
     previewGraphic && live.onAirGraphicId === previewGraphic.id && !isSameCueOnAir
   );
-  const hasMasterDiff =
-    stagedMaster.showLogo !== master.showLogo ||
-    stagedMaster.showProgramLogo !== master.showProgramLogo ||
-    stagedMaster.showLiveBadge !== master.showLiveBadge ||
-    stagedMaster.showTicker !== master.showTicker ||
-    stagedMaster.showWeather !== master.showWeather;
+  const hasMasterDiff = hasMasterLayerDiff(stagedMaster, master);
 
   const persistDraftIfDirty = useCallback(
     async (options?: { skipRefresh?: boolean }) => {
@@ -909,22 +922,28 @@ export function useKontrolState({
   const toggleStagedMasterKey = useCallback(
     (control: "logo" | "live" | "ticker" | "weather") => {
       flashKey(`M_${control}`);
-      isUserStagingMasterRef.current = true;
       setStagedMaster((prev) => {
+        let next: MasterOverlayState;
         if (control === "logo") {
           const nextVal = !(prev.showLogo || prev.showProgramLogo);
-          return {
+          next = {
             ...prev,
             showLogo: nextVal,
             showProgramLogo: nextVal
           };
+        } else if (control === "live") {
+          next = { ...prev, showLiveBadge: !prev.showLiveBadge };
+        } else if (control === "ticker") {
+          next = { ...prev, showTicker: !prev.showTicker };
+        } else {
+          next = { ...prev, showWeather: !prev.showWeather };
         }
-        if (control === "live") return { ...prev, showLiveBadge: !prev.showLiveBadge };
-        if (control === "ticker") return { ...prev, showTicker: !prev.showTicker };
-        return { ...prev, showWeather: !prev.showWeather };
+        const nextHasDiff = hasMasterLayerDiff(next, master);
+        isUserStagingMasterRef.current = nextHasDiff;
+        return nextHasDiff ? next : master;
       });
     },
-    [flashKey]
+    [flashKey, master]
   );
 
   const applyMaster = useCallback(async () => {

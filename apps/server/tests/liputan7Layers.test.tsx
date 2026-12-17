@@ -256,6 +256,8 @@ describe.each([{ name: "output", Component: OverlayWindow }, { name: "Program", 
     expect(element(".l7-live-badge")?.textContent).toBe("LIVE");
     expect(element(".l7-live-badge .live-dot")).not.toBeNull();
 
+    expect(element(".liputan7-template")!.style.getPropertyValue("--l7-liveOutMs")).toBe(`${broadcastMotion.liveOutMs}ms`);
+
     // Turning off live badge smoothly exits it while program logo remains
     await send({ type: "MASTER_UPDATE", master: { ...master, showLiveBadge: false, showProgramLogo: true } });
     expect(element(".l7-live-badge")?.className).toContain("l7-layer-out");
@@ -267,6 +269,41 @@ describe.each([{ name: "output", Component: OverlayWindow }, { name: "Program", 
     await send({ type: "MASTER_UPDATE", master: { ...master, showLiveBadge: true, showProgramLogo: true } });
     expect(element(".l7-live-badge")).not.toBeNull();
     expect(element(".l7-live-badge")?.className).toContain("l7-layer-in");
+  });
+
+  it("animates SOT detail out on SWITCH_DETAIL without unmounting content or swapping title mid-exit", async () => {
+    await act(async () => root.render(createElement(Component)));
+    const sotWithHeadlineFields = { name: "Budi Santoso", role: "Pengamat Ekonomi", headline: "JUDUL BUKAN NAMA", showSot: "true" };
+    const sotWithHeadline: GraphicItem = { ...graphic, id: "SOT-1", templateType: "SOT", draftFields: sotWithHeadlineFields };
+    const sotNoHeadlineFields = { name: "Siti Rahma", role: "Warga Jakarta", showSot: "true" };
+    const sotNoHeadline: GraphicItem = { ...graphic, id: "SOT-2", templateType: "SOT", draftFields: sotNoHeadlineFields };
+
+    await send({ type: "TAKE", graphic: sotWithHeadline, fields: sotWithHeadlineFields, master });
+    await advance(liputan7Motion.panelInMs);
+    expect(element(".l7-title-copy")?.textContent).toBe("Budi Santoso");
+    expect(element(".l7-detail-copy")?.textContent).toBe("Pengamat Ekonomi");
+
+    // SWITCH_DETAIL from SOT with headline populated: keeps name in title plate while animating detail OUT
+    await send({ type: "SWITCH_DETAIL", graphic: sotNoHeadline, fields: sotNoHeadlineFields, master });
+    expect(element(".l7-content")).not.toBeNull();
+    expect(element(".l7-title-copy")?.textContent).toBe("Budi Santoso");
+    expect(element(".l7-detail-viewport")?.classList.contains("l7-detail-out")).toBe(true);
+    expect(getComputedStyle(element(".l7-detail-copy")!).animation).toContain("l7-copy-out");
+
+    await advance(liputan7Motion.copyOutMs + 20);
+    expect(element(".l7-title-copy")?.textContent).toBe("Siti Rahma");
+    expect(element(".l7-detail-copy")?.textContent).toBe("Warga Jakarta");
+
+    // SWITCH_DETAIL from SOT without headline/text: keeps .l7-content mounted while animating detail OUT
+    await send({ type: "SWITCH_DETAIL", graphic, fields, master });
+    expect(element(".l7-content")).not.toBeNull();
+    expect(element(".l7-title-copy")?.textContent).toBe("Siti Rahma");
+    expect(element(".l7-detail-viewport")?.classList.contains("l7-detail-out")).toBe(true);
+    expect(getComputedStyle(element(".l7-detail-copy")!).animation).toContain("l7-copy-out");
+
+    await advance(liputan7Motion.copyOutMs + 20);
+    expect(element(".l7-title-copy")?.textContent).toBe("HEADLINE UTAMA");
+    expect(element(".l7-detail-copy")?.textContent).toBe("Detail Berita");
   });
 });
 

@@ -245,6 +245,7 @@ export default function App() {
     const unsubscribe = subscribeLiveStream("monitor", {
       onEvent: (event) => {
         if ("master" in event && event.master) {
+          ++masterWriteSequence.current;
           setMaster(event.master);
         }
       },

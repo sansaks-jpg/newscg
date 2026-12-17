@@ -28,24 +28,42 @@ interface TemplateSettingsPanelProps {
   onToast: (msg: string) => void;
 }
 
+function clampTickerSpeed(raw: string | number | undefined): number {
+  if (typeof raw === "string" && raw.trim() === "") return 85;
+  const parsed = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(parsed)) return 85;
+  return Math.max(30, Math.min(250, Math.round(parsed)));
+}
+
 export function TemplateSettingsPanel({
   master,
   onUpdateMaster,
   onToast
 }: TemplateSettingsPanelProps) {
   const [draft, setDraft] = useState<MasterOverlayState>({ ...master });
+  const [tickerSpeedInput, setTickerSpeedInput] = useState<string>(() =>
+    String(master.tickerSpeed ?? 85)
+  );
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setDraft({ ...master });
+    setTickerSpeedInput(String(master.tickerSpeed ?? 85));
   }, [master]);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      const patch = masterControlPatch(draft);
+      const nextDraft = usesGlobalTickerTemplate(draft.broadcastTemplate)
+        ? { ...draft, tickerSpeed: clampTickerSpeed(tickerSpeedInput) }
+        : draft;
+      if (usesGlobalTickerTemplate(draft.broadcastTemplate)) {
+        setTickerSpeedInput(String(nextDraft.tickerSpeed ?? 85));
+        setDraft(nextDraft);
+      }
+      const patch = masterControlPatch(nextDraft);
       await onUpdateMaster(patch);
       onToast("Identitas & template siaran disimpan.");
     } catch (err) {
@@ -121,7 +139,13 @@ export function TemplateSettingsPanel({
                 key={tpl.id}
                 type="button"
                 disabled={saving}
-                onClick={() => setDraft((cur) => selectBroadcastTemplate(cur, tpl.id))}
+                onClick={() =>
+                  setDraft((cur) => {
+                    const next = selectBroadcastTemplate(cur, tpl.id);
+                    setTickerSpeedInput(String(next.tickerSpeed ?? 85));
+                    return next;
+                  })
+                }
                 className={`p-3 rounded border text-left transition-colors ${
                   active
                     ? "bg-[#1a253b] border-[#3b82f6] text-white"
@@ -305,12 +329,11 @@ export function TemplateSettingsPanel({
                 max={250}
                 step={5}
                 value={draft.tickerSpeed ?? 85}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    tickerSpeed: Math.max(30, Math.min(250, Number(e.target.value) || 85))
-                  }))
-                }
+                onChange={(e) => {
+                  const clamped = clampTickerSpeed(e.target.value);
+                  setTickerSpeedInput(String(clamped));
+                  setDraft((d) => ({ ...d, tickerSpeed: clamped }));
+                }}
                 className="flex-1 accent-[#2563eb]"
               />
               <input
@@ -318,13 +341,20 @@ export function TemplateSettingsPanel({
                 min={30}
                 max={250}
                 step={5}
-                value={draft.tickerSpeed ?? 85}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    tickerSpeed: Math.max(30, Math.min(250, Number(e.target.value) || 85))
-                  }))
-                }
+                value={tickerSpeedInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setTickerSpeedInput(raw);
+                  const parsed = Number(raw);
+                  if (raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 30 && parsed <= 250) {
+                    setDraft((d) => ({ ...d, tickerSpeed: Math.round(parsed) }));
+                  }
+                }}
+                onBlur={() => {
+                  const clamped = clampTickerSpeed(tickerSpeedInput);
+                  setTickerSpeedInput(String(clamped));
+                  setDraft((d) => ({ ...d, tickerSpeed: clamped }));
+                }}
                 className="sc-input w-20 text-right sc-mono"
               />
             </div>
