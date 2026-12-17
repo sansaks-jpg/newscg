@@ -21,7 +21,6 @@ export function createWeatherService(
   now = Date.now
 ) {
   const cache = new Map<string, WeatherForecast>();
-  const inFlight = new Map<string, Promise<WeatherForecast>>();
   const retryAfter = new Map<string, number>();
 
   async function load(adm4: string): Promise<WeatherForecast> {
@@ -102,20 +101,23 @@ export function createWeatherService(
     throw new Error("Format respons cuaca tidak dikenali");
   }
 
+  // Note: Do not share in-flight Promises across requests in Cloudflare Workers.
+  // Under `handle_cross_request_promise_resolution`, awaiting a Promise created by
+  // another request that has ended throws a runtime error and poisons the cache.
   return async (value: string): Promise<WeatherForecast> => {
     const adm4 = weatherLocationSchema.shape.adm4.parse(value);
     const cached = cache.get(adm4);
     if (cached && now() - Date.parse(cached.fetchedAt) < liputan7Motion.weatherRefreshMs && now() < Date.parse(cached.expiresAt)) {
       return cached;
     }
-    const pending = inFlight.get(adm4);
-    if (pending) return pending;
     if ((retryAfter.get(adm4) || 0) > now()) {
       const fallback = store.getCachedWeather(adm4);
       if (fallback) return fallback;
       throw new Error("Layanan cuaca sedang sibuk. Menggunakan data cache lokal.");
     }
-    const request = load(adm4).catch((error: unknown) => {
+    try {
+      return await load(adm4);
+    } catch (error: unknown) {
       const offline = store.getCachedWeather(adm4);
       if (offline) {
         cache.set(adm4, offline);
@@ -124,8 +126,6 @@ export function createWeatherService(
       if (retryAfter.size >= 128) retryAfter.delete(retryAfter.keys().next().value!);
       retryAfter.set(adm4, now() + 60000);
       throw new Error(`Cuaca otomatis belum tersedia: ${error instanceof Error ? error.message : "Data cuaca tidak valid"}`);
-    }).finally(() => inFlight.delete(adm4));
-    inFlight.set(adm4, request);
-    return request;
+    }
   };
 }
